@@ -16,6 +16,8 @@ namespace PsychologyVR
         public int Preset { get; private set; }
         public float Strength { get; private set; }
         public bool Glow { get; private set; }
+        public const int MaxBrightness = 4;
+        public int Brightness { get; private set; }
         Volume volume;
         VolumeProfile ownedProfile;
         UniversalAdditionalCameraData cameraData;
@@ -35,6 +37,7 @@ namespace PsychologyVR
             var source = Resources.Load<VolumeProfile>("Visuals/ConsultationEffects");
             if (source) { volume.sharedProfile = source; ownedProfile = volume.profile; }
             else { ownedProfile = ScriptableObject.CreateInstance<VolumeProfile>(); volume.profile = ownedProfile; }
+            Brightness = Mathf.Clamp(PlayerPrefs.GetInt("VisualBrightness", 0), -MaxBrightness, MaxBrightness);
             Select(PlayerPrefs.GetInt("VisualPreset", 2), PlayerPrefs.GetFloat("VisualStrength", 1), PlayerPrefs.GetInt("VisualGlow", 1) == 1, false);
         }
 
@@ -44,12 +47,21 @@ namespace PsychologyVR
             Strength = Mathf.Clamp01(strength);
             Glow = glow;
             Configure(ownedProfile, Preset, Strength, Glow);
-            cameraData.renderPostProcessing = Preset != 0 && Strength > 0;
+            // Steps of an eighth of a stop, on top of the colour style.
+            Effect<ColorAdjustments>(ownedProfile).postExposure.value += Brightness * .125f;
+            cameraData.renderPostProcessing = Preset != 0 && Strength > 0 || Brightness != 0;
             if (!save) return;
             PlayerPrefs.SetInt("VisualPreset", Preset);
             PlayerPrefs.SetFloat("VisualStrength", Strength);
             PlayerPrefs.SetInt("VisualGlow", Glow ? 1 : 0);
             PlayerPrefs.Save();
+        }
+
+        public void SetBrightness(int steps, bool save = true)
+        {
+            Brightness = Mathf.Clamp(steps, -MaxBrightness, MaxBrightness);
+            if (save) PlayerPrefs.SetInt("VisualBrightness", Brightness);
+            Select(Preset, Strength, Glow, save);
         }
 
         static T Effect<T>(VolumeProfile profile) where T : VolumeComponent

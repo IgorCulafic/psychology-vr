@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 namespace PsychologyVR
 {
@@ -16,7 +17,9 @@ namespace PsychologyVR
         readonly Dictionary<Material, Material> replacements = new Dictionary<Material, Material>();
         Color ambientSky, ambientEquator, ambientGround;
         float ceilingIntensity, frontIntensity;
-        Light ceiling, front, windowBounce;
+        Light ceiling, front, windowBounce, clientKey;
+        // Where the client's face is lit from: the window side, above and a little in front.
+        static readonly Vector3 KeyAt=new Vector3(1.05f,2.25f,-.35f),KeyAim=new Vector3(0,1.02f,.98f);
         bool reflectionPending, reflectionBusy, reflectionFailed;
         Quaternion windowRotation;
         float windowIntensity;
@@ -55,13 +58,36 @@ namespace PsychologyVR
                 windowBounce.color=WindowLight.color;windowBounce.intensity=.85f;windowBounce.range=3;windowBounce.shadows=LightShadows.None;
             }
             if(ceiling)ceilingIntensity=ceiling.intensity;if(front)frontIntensity=front.intensity;
+            if(dressing)
+            {
+                clientKey=new GameObject("Client light").AddComponent<Light>();clientKey.transform.SetParent(transform,false);clientKey.transform.position=KeyAt;clientKey.transform.LookAt(KeyAim);
+                clientKey.type=LightType.Spot;clientKey.color=new Color(1,.95f,.88f);clientKey.intensity=7f;clientKey.range=5;clientKey.spotAngle=56;clientKey.innerSpotAngle=24;clientKey.shadows=LightShadows.Soft;
+                clientKey.shadowBias=.03f;clientKey.shadowNormalBias=.10f;
+            }
+            // Eyes mirror the window and the light above the client.
+            Shader.SetGlobalVector("_EyeWindow",new Vector4(2.9f,1.72f,.85f,3.2f));Shader.SetGlobalVector("_EyeWindowSize",new Vector4(.72f,.92f,0,0));
+            Shader.SetGlobalVector("_EyeLamp",new Vector4(.50f,1.80f,-.90f,22));
             Probe=GetComponentInChildren<ReflectionProbe>();
             QualitySettings.realtimeReflectionProbes=true;
             // The reflection captures the furnished room, excluding people and the menu.
             foreach(var child in GetComponentsInChildren<Transform>())child.gameObject.layer=8;
             if(Probe){Probe.cullingMask=1<<8;Probe.refreshMode=ReflectionProbeRefreshMode.ViaScripting;Probe.timeSlicingMode=ReflectionProbeTimeSlicingMode.NoTimeSlicing;}
             SetEnhanced(PlayerPrefs.GetInt("EnhancedRoomRendering",1)==1,false);
+            RenderQuality.Changed+=ApplyQuality;
             StartCoroutine(RefreshReflections());
+        }
+        void OnDestroy(){RenderQuality.Changed-=ApplyQuality;}
+        int reflectionSize;
+        void ApplyQuality()
+        {
+            foreach(var light in new[]{WindowLight,clientKey,dressing?dressing.Sun:null})
+            {
+                if(!light)continue;
+                bool wanted=light==WindowLight&&!Enhanced?windowShadows!=LightShadows.None:true;
+                light.shadows=wanted&&RenderQuality.Shadows>0?LightShadows.Soft:LightShadows.None;
+                light.GetUniversalAdditionalLightData().softShadowQuality=RenderQuality.ShadowSoftness;
+            }
+            if(reflectionSize!=RenderQuality.ReflectionSize){reflectionSize=RenderQuality.ReflectionSize;reflectionPending=true;reflectionFailed=false;}
         }
 
         public void SetEnhanced(bool enhanced, bool save=true)
@@ -97,18 +123,27 @@ namespace PsychologyVR
                     dressing.Sun.transform.localRotation=enhanced?Quaternion.Euler(36,-118,0):sunRotation;
                 }
             }
+            if(clientKey)clientKey.enabled=enhanced;
             GetComponent<BakedRoomLighting>()?.SetRoomDetail(enhanced);
-            if(windowBounce)windowBounce.enabled=enhanced&&(dressing||!(GetComponent<BakedRoomLighting>()?.Active??false));
-            if(ceiling)ceiling.intensity=enhanced&&dressing?1.7f:ceilingIntensity;
-            if(front)front.intensity=enhanced?(dressing?1.5f:.85f):frontIntensity;
+            ApplyFills();ApplyQuality();
             reflectionPending=true;reflectionFailed=false;
             if(save){PlayerPrefs.SetInt("EnhancedRoomRendering",enhanced?1:0);PlayerPrefs.Save();}
         }
 
         public void RefreshIndirectState()
         {
-            if(windowBounce)windowBounce.enabled=Enhanced&&(dressing||!(GetComponent<BakedRoomLighting>()?.Active??false));
+            ApplyFills();
             reflectionPending=true;reflectionFailed=false;
+        }
+
+        // Shadowless lights imitate bounced light only where no bake provides it.
+        void ApplyFills()
+        {
+            bool active=GetComponent<BakedRoomLighting>()?.Active??false;bool baked=active&&dressing&&dressing.BakedSurfaces>0;
+            if(dressing)dressing.SetBakedLight(baked);
+            if(windowBounce)windowBounce.enabled=Enhanced&&!baked&&(dressing||!active);
+            if(ceiling){ceiling.enabled=!baked;ceiling.intensity=Enhanced&&dressing?1.7f:ceilingIntensity;}
+            if(front){front.enabled=!baked;front.intensity=Enhanced?(dressing?1.5f:.85f):frontIntensity;}
         }
 
         void OnApplicationFocus(bool focused)
@@ -125,7 +160,7 @@ namespace PsychologyVR
                 reflectionPending=false;
                 if(!Probe)continue;
                 reflectionBusy=true;
-                Probe.resolution=Enhanced?256:128;Probe.boxProjection=true;Probe.hdr=true;
+                Probe.resolution=Enhanced?RenderQuality.ReflectionSize:128;Probe.boxProjection=true;Probe.hdr=true;
                 yield return new WaitForEndOfFrame();
                 int renderId=Probe.RenderProbe();
                 float deadline=Time.realtimeSinceStartup+8;

@@ -12,6 +12,10 @@ namespace PsychologyVR
         Image desktopCaptionBackground;
         public bool Borderless {get;private set;}
         public int DesktopSubtitleSize {get;private set;}=30;
+        public int FieldOfView {get;private set;}=60;
+        public int FrameLimit {get;private set;}=60;
+        public bool FrameRateShown {get;private set;}
+        Text desktopRate;TextMesh headsetRate;float rateTime,rateSlowest;int rateFrames;
         bool DesktopDisplayActive=>desktopDialogue&&desktopDialogue.gameObject.activeSelf;
 
         void InitializeDisplay()
@@ -34,7 +38,14 @@ namespace PsychologyVR
             bool diagnostic=Array.Exists(Environment.GetCommandLineArgs(),a=>a.StartsWith("--")&&a!="--desktop");
             if(!UnityEngine.XR.XRSettings.isDeviceActive&&!diagnostic)
                 SetBorderless(PlayerPrefs.GetInt("BorderlessFullscreen",1)==1);
-            if(!UnityEngine.XR.XRSettings.isDeviceActive){QualitySettings.vSyncCount=0;Application.targetFrameRate=60;}
+            if(!UnityEngine.XR.XRSettings.isDeviceActive)
+            {
+                SetFrameLimit(diagnostic?60:PlayerPrefs.GetInt("DesktopFrameLimit",60),false);
+                if(!diagnostic)SetFieldOfView(PlayerPrefs.GetInt("DesktopFieldOfView",60),false);
+            }
+            desktopRate=DisplayText(obj.transform,"Frame rate",20);desktopRate.alignment=TextAnchor.UpperLeft;
+            var rateRect=desktopRate.rectTransform;rateRect.anchorMin=rateRect.anchorMax=rateRect.pivot=new Vector2(0,1);rateRect.anchoredPosition=new Vector2(24,-20);rateRect.sizeDelta=new Vector2(600,60);
+            ShowFrameRate(PlayerPrefs.GetInt("ShowFrameRate",0)==1,false);
             UpdateDesktopDisplay();
         }
         Text DisplayText(Transform parent,string name,int size)
@@ -42,6 +53,33 @@ namespace PsychologyVR
             var obj=new GameObject(name,typeof(RectTransform),typeof(Text));obj.transform.SetParent(parent,false);
             var text=obj.GetComponent<Text>();text.font=Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");text.fontSize=size;text.color=Color.white;text.alignment=TextAnchor.MiddleCenter;text.raycastTarget=false;
             text.horizontalOverflow=HorizontalWrapMode.Wrap;text.verticalOverflow=VerticalWrapMode.Truncate;return text;
+        }
+        public void SetFrameLimit(int limit,bool save=true)
+        {
+            FrameLimit=limit==0||limit==120?limit:60;
+            if(!UnityEngine.XR.XRSettings.isDeviceActive){QualitySettings.vSyncCount=0;Application.targetFrameRate=FrameLimit>0?FrameLimit:-1;}
+            if(save){PlayerPrefs.SetInt("DesktopFrameLimit",FrameLimit);PlayerPrefs.Save();}
+        }
+        // The headset has its own field of view; this one is for the screen.
+        public void SetFieldOfView(int degrees,bool save=true)
+        {
+            FieldOfView=Mathf.Clamp(degrees,45,85);if(view&&!UnityEngine.XR.XRSettings.isDeviceActive)view.fieldOfView=FieldOfView;
+            if(save){PlayerPrefs.SetInt("DesktopFieldOfView",FieldOfView);PlayerPrefs.Save();}
+        }
+        public void ShowFrameRate(bool show,bool save=true)
+        {
+            FrameRateShown=show;rateTime=rateSlowest=0;rateFrames=0;if(desktopRate)desktopRate.text="";if(headsetRate)headsetRate.text="";
+            if(save){PlayerPrefs.SetInt("ShowFrameRate",show?1:0);PlayerPrefs.Save();}
+        }
+        void UpdateFrameRate()
+        {
+            if(!FrameRateShown)return;
+            float frame=Time.unscaledDeltaTime;rateTime+=frame;rateFrames++;rateSlowest=Mathf.Max(rateSlowest,frame);if(rateTime<.5f)return;
+            string line=Mathf.RoundToInt(rateFrames/rateTime)+" fps   average "+(rateTime*1000/rateFrames).ToString("0.0")+" ms   slowest "+(rateSlowest*1000).ToString("0.0")+" ms";
+            rateTime=rateSlowest=0;rateFrames=0;
+            if(!UnityEngine.XR.XRSettings.isDeviceActive){desktopRate.text=line;return;}
+            if(!headsetRate){headsetRate=Label("Frame rate",Vector3.zero,.0022f,TextAnchor.MiddleCenter);headsetRate.transform.SetParent(view.transform,false);headsetRate.transform.localPosition=new Vector3(0,.30f,1);headsetRate.transform.localRotation=Quaternion.identity;}
+            headsetRate.text=line;
         }
         public void SetBorderless(bool enabled)
         {
@@ -61,6 +99,7 @@ namespace PsychologyVR
         void UpdateDesktopDisplay()
         {
             if(!desktopDialogue)return;
+            UpdateFrameRate();
             bool desktop=!UnityEngine.XR.XRSettings.isDeviceActive;desktopDialogue.gameObject.SetActive(desktop);
             if(!desktop)return;
             if(Keyboard.current?.f11Key.wasPressedThisFrame==true){SetBorderless(!Borderless);if(MenuOpen)menu.Render(menu.CurrentPage);}

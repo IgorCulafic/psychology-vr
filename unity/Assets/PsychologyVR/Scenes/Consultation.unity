@@ -148,18 +148,18 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 5d3f724d470ccdf48b9a8a1d130ffb58, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PsychologyVR.PrototypeSession
-  characterPrefab: {fileID: 263650895900885043, guid: 7d31a67c71e13f3458a65896bb8002f3, type: 3}
+  characterPrefab: {fileID: 0}
   appearances:
   - id: jumper
     label: Jumper
-    resourcePath: 
-    prefab: {fileID: 263650895900885043, guid: 7d31a67c71e13f3458a65896bb8002f3, type: 3}
+    resourcePath: Characters/jumper
+    prefab: {fileID: 0}
     seatedClip: {fileID: 0}
   - id: original-alex
     label: Original Alex
-    resourcePath: 
-    prefab: {fileID: 285756575916863964, guid: d5db67a804d4990499ee60d428a22ce4, type: 3}
-    seatedClip: {fileID: -2331164793176568970, guid: 20a68793e73369e488c69717cf82d0ca, type: 3}
+    resourcePath: Characters/original-alex
+    prefab: {fileID: 0}
+    seatedClip: {fileID: 0}
   - id: metahuman-ivan
     label: "Ivan \xB7 MetaHuman"
     resourcePath: MetaHumans/ivan

@@ -140,12 +140,12 @@ namespace PsychologyVR.Editor
         {
             MenuSetup.SyncCatalog();
             if(!File.Exists(Scene)) CreatePrototype();
-            // -buildOutput <file.exe> keeps an existing build while a new one is tried.
+            // -buildOutput <file.exe> keeps an existing build while a new one is tried. -development adds Unity's profiler and checks, and costs speed.
             var args=Environment.GetCommandLineArgs();int at=Array.IndexOf(args,"-buildOutput");
             string output=at>=0&&at+1<args.Length?args[at+1]:"Builds/Windows/AlexPrototype.exe";
             var report=BuildPipeline.BuildPlayer(new BuildPlayerOptions {
                 scenes=File.Exists(BounceLightingSetup.ScenePath)?new[]{Scene,BounceLightingSetup.ScenePath}:new[]{Scene},locationPathName=output,
-                target=BuildTarget.StandaloneWindows64,options=BuildOptions.Development});
+                target=BuildTarget.StandaloneWindows64,options=Array.IndexOf(args,"-development")>=0?BuildOptions.Development:BuildOptions.None});
             if(report.summary.result!=UnityEditor.Build.Reporting.BuildResult.Succeeded)
                 throw new InvalidOperationException("Build failed: "+report.summary.result);
             Debug.Log("PSYCHOLOGY_VR_BUILD_OK");
@@ -187,7 +187,7 @@ namespace PsychologyVR.Editor
             var session=UnityEngine.Object.FindFirstObjectByType<PrototypeSession>();
             // Exercise the exact runtime room and actor creation without networking.
             var room=new GameObject("Preview room"); PrototypeRoom.Build(room.transform);
-            var actor=UnityEngine.Object.Instantiate(session.characterPrefab,new Vector3(0,0,1.15f),Quaternion.Euler(0,180,0));
+            var actor=UnityEngine.Object.Instantiate(session.characterPrefab?session.characterPrefab:Resources.Load<StoredCharacter>("Characters/jumper").prefab,new Vector3(0,0,1.15f),Quaternion.Euler(0,180,0));
             if(session.seatedClip)session.seatedClip.SampleAnimation(actor,session.seatedClip.length*.5f);else CandidateSeatedPose.Apply(actor);
             var cam=new GameObject("Preview camera").AddComponent<Camera>();
             cam.transform.position=new Vector3(.7f,1.25f,-2.3f); cam.transform.LookAt(new Vector3(0,.95f,1.15f));

@@ -76,7 +76,8 @@ namespace PsychologyVR
         readonly HashSet<UnityWebRequest> activeRequests = new HashSet<UnityWebRequest>();
         float previewIntensity=.65f;
 
-        void Awake(){Application.runInBackground=true;}
+        // Checks on a shared PC use --silent: speech still plays through for timing, but nobody hears it.
+        void Awake(){Application.runInBackground=true;if(Array.IndexOf(Environment.GetCommandLineArgs(),"--silent")>=0)AudioListener.volume=0;}
 
         void InitializeSession(GameObject loadedRoom)
         {
@@ -98,7 +99,7 @@ namespace PsychologyVR
             var cameraObject = new GameObject("Player camera"); cameraObject.tag = "MainCamera";
             cameraObject.transform.SetParent(origin, false); view = cameraObject.AddComponent<Camera>();
             view.nearClipPlane = .05f; view.farClipPlane = 40; view.backgroundColor = new Color(.28f,.34f,.35f);
-            view.clearFlags = CameraClearFlags.SolidColor;
+            view.clearFlags = CameraClearFlags.SolidColor;RenderQuality.Attach(view);
             cameraObject.AddComponent<AudioListener>();
             Visuals=gameObject.AddComponent<ConsultationVisuals>();Visuals.Initialize(view);
             if(playerPrefab)
@@ -284,16 +285,17 @@ namespace PsychologyVR
         {
             var appearance=Array.Find(appearances,a=>a.id==id&&a.Available);
             if(appearance==null)throw new InvalidOperationException("Character appearance unavailable: "+id);
-            var prefab=appearance.prefab?appearance.prefab:Resources.Load<GameObject>(appearance.resourcePath);
+            var stored=appearance.prefab?null:Resources.Load<StoredCharacter>(appearance.resourcePath);var seated=stored?stored.seatedClip:appearance.seatedClip;
+            var prefab=stored?stored.prefab:appearance.prefab?appearance.prefab:Resources.Load<GameObject>(appearance.resourcePath);
             if(!prefab)throw new InvalidOperationException("Character model missing: "+id);
             if(actor){actor.SetActive(false);Destroy(actor);}
             actor=Instantiate(prefab,new Vector3(0,id=="metahuman-ivan"?-.02f:0,id=="metahuman-ivan"?1.09f:1.15f),Quaternion.Euler(0,180,0));actor.name=CurrentScenario.character_name;
             actor.AddComponent<AvatarSkinRendering>().Initialize(NaturalSkin);Bounce?.RegisterAvatar(actor);
             foreach(var animator in actor.GetComponentsInChildren<Animator>())animator.enabled=false;
             Animation animation=null;
-            if(appearance.seatedClip){animation=actor.AddComponent<Animation>();animation.AddClip(appearance.seatedClip,"Seated");animation.clip=appearance.seatedClip;animation.wrapMode=WrapMode.Loop;animation.Play("Seated");}
+            if(seated){animation=actor.AddComponent<Animation>();animation.AddClip(seated,"Seated");animation.clip=seated;animation.wrapMode=WrapMode.Loop;animation.Play("Seated");}
             else if(!actor.GetComponent<MetaHumanJointRig>())CandidateSeatedPose.Apply(actor);
-            performance=actor.AddComponent<PerformanceDriver>();performance.seatedAnimation=animation;performance.useStaticSeatedPose=!appearance.seatedClip;
+            performance=actor.AddComponent<PerformanceDriver>();performance.seatedAnimation=animation;performance.useStaticSeatedPose=!seated;
             face=actor.AddComponent<FacialPerformance>();face.body=performance;face.conversationTarget=view.transform;
             chairCushions?.SetPatient(actor);PrepareClient(actor);
             var emitter=new GameObject("Character voice");emitter.transform.SetParent(face.Head?face.Head:actor.transform,false);

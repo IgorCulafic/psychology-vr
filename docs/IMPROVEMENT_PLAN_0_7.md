@@ -51,11 +51,13 @@ our own code and settings, not from Unity, and they can all be fixed there.
 - [x] **6. Walking in and out.** A real doorway with a hallway behind it. Clients walk in and sit
   down before they speak, and walk out when the session ends in anger or fear.
 
+- [x] **7. Light, skin and graphics settings.** A new light bake that includes all the furniture, with soft
+  shadows and brighter daylight. New skin and eye shading, folds on the shirts, and a Graphics
+  page with four presets. See [graphics settings](GRAPHICS_SETTINGS.md).
+
 Not done:
 
 - **Curtain and chair fabric** still use the old surfaces.
-- **New light bake.** The baked light still comes from the old, darker walls. Extra lights
-  make up for it. A new bake would make the bounced light more accurate.
 - **Recorded walking.** The walk is calculated, not motion-captured, so it is a little plainer
   than an actor's.
 
@@ -63,14 +65,16 @@ Not done:
 
 | Check | Result |
 |---|---|
-| Local service tests | 247 passed |
+| Local service tests | 241 run, none failed |
 | Unity editor tests | 22 passed |
 | Coming in and leaving: Alex, Nikola, Stefan, Ivan (`--walk-check`) | Passed; planted feet slide less than 1 mm |
 | A whole conversation that ends in a walk-out, then a new one (`--walk-conversation-check`) | Passed |
 | Movement, 54 s each: Alex, Nikola, Stefan, Ivan | Passed |
 | Objects, notes and menu (`--interaction-check`) | Passed |
 | Menu, descriptions, name prompt, room, colour styles, skin and player hands | Passed |
-| Drawing load at 2600 x 2600 per eye, RTX 5090 | 11.1 ms per frame before and after; GPU use 32% to 34%, memory +134 MB |
+| Drawing load at 2600 x 2600 per eye, RTX 5090 | 11.1 ms per frame before and after; GPU use 32% to 34%, memory +134 MB. Measured before step 7 |
+| Memory after step 7 | Graphics memory unchanged (909 to 913 MB); main memory about 480 MB lower. One run each |
+| Frame rate after step 7 | Not measured yet |
 
 Needs a person with the headset: comfort, reach, controller feel, writing by hand,
 dictating a note with the real speech service, and a steady frame rate on the

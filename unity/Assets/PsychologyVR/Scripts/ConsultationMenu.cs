@@ -10,7 +10,7 @@ namespace PsychologyVR
 {
     public partial class ConsultationMenu:MonoBehaviour
     {
-        public enum Page {Session,Characters,Settings,Preview,Visuals,Rendering,Models,Display,Notes}
+        public enum Page {Session,Characters,Settings,Preview,Visuals,Graphics,Rendering,Models,Display,Notes}
         public Page CurrentPage {get;private set;}
         public bool Visible=>canvas && canvas.gameObject.activeSelf;
         public bool DescriptionsHidden {get;private set;}
@@ -66,7 +66,7 @@ namespace PsychologyVR
             quit.onClick.AddListener(()=>{if(quitArmed)Application.Quit();else{quitArmed=true;quitText.text="Press again to quit";}});
             ButtonAt("Return to room",20,684,188,52,()=>session.SetMenuOpen(false),active:settings||page==Page.Notes,colour:Raised);
             if(settings&&page!=Page.Preview&&page!=Page.Models)SettingsTabs(page);
-            if(page==Page.Session)SessionPage();else if(page==Page.Characters)CharactersPage();else if(page==Page.Notes)NotesPage();else if(page==Page.Settings)SoundPage();else if(page==Page.Display)ComfortPage();else if(page==Page.Visuals)LookPage();else if(page==Page.Rendering)AdvancedPage();else if(page==Page.Models)ModelsPage();else PreviewPage();
+            if(page==Page.Session)SessionPage();else if(page==Page.Characters)CharactersPage();else if(page==Page.Notes)NotesPage();else if(page==Page.Settings)SoundPage();else if(page==Page.Display)ComfortPage();else if(page==Page.Visuals)LookPage();else if(page==Page.Graphics)GraphicsPage();else if(page==Page.Rendering)AdvancedPage();else if(page==Page.Models)ModelsPage();else PreviewPage();
             Refresh();
         }
         const float Wide=1120,Rail=228,Left=264,Span=820;bool quitArmed;Text noteStatus;int notePage;
@@ -78,14 +78,20 @@ namespace PsychologyVR
         }
         void SettingsTabs(Page page)
         {
-            Title("Settings");string[] names={"Sound","Comfort","Look","Advanced"};Page[] pages={Page.Settings,Page.Display,Page.Visuals,Page.Rendering};
-            for(int i=0;i<4;i++){var target=pages[i];ButtonAt(names[i],Left+i*207,88,199,46,()=>Render(target),active:page==target);}
+            Title("Settings");string[] names={"Sound","Comfort","Look","Graphics","Advanced"};Page[] pages={Page.Settings,Page.Display,Page.Visuals,Page.Graphics,Page.Rendering};
+            for(int i=0;i<5;i++){var target=pages[i];ButtonAt(names[i],Left+i*165.6f,88,157.6f,46,()=>Render(target),active:page==target);}
         }
         // One choice from a few, shown side by side.
         void Choice(string label,string line,float y,string[] options,int current,Action<int> choose)
         {
             TextAt(label,Left,y,Span,28,21,Ink);TextAt(line,Left,y+28,Span,26,17,Muted);float w=(Span-(options.Length-1)*8)/options.Length;
             for(int i=0;i<options.Length;i++){int index=i;ButtonAt(options[i],Left+i*(w+8),y+60,w,48,()=>choose(index),active:i==current);}
+        }
+        // The same in a single line, for pages with several choices.
+        void Row(string label,float y,string[] options,int current,Action<int> choose)
+        {
+            Box(Left,y,Span,66,Card);var t=TextAt(label,Left+20,y,300,66,21,Ink);t.alignment=TextAnchor.MiddleLeft;const float w=112;
+            for(int i=0;i<options.Length;i++){int index=i;ButtonAt(options[i],Left+Span-10-(options.Length-i)*(w+6)+6,y+10,w,46,()=>choose(index),active:i==current,name:label+": "+options[i],colour:Raised);}
         }
         void Stepper(string text,float y,Action less,Action more,Func<bool> canLess=null,Func<bool> canMore=null,Action<Text> keep=null)
         {
@@ -193,15 +199,29 @@ namespace PsychologyVR
             if(headset)return;
             Choice("Window","F11 switches at any time.",390,new[]{"Full screen","Window"},session.Borderless?0:1,i=>{session.SetBorderless(i==0);Render(Page.Display);});
             Stepper("Subtitle size  "+session.DesktopSubtitleSize,530,()=>{session.SetDesktopSubtitleSize(session.DesktopSubtitleSize-2);Render(Page.Display);},()=>{session.SetDesktopSubtitleSize(session.DesktopSubtitleSize+2);Render(Page.Display);});
+            Stepper("Field of view  "+session.FieldOfView+"°",672,()=>{session.SetFieldOfView(session.FieldOfView-5);Render(Page.Display);},()=>{session.SetFieldOfView(session.FieldOfView+5);Render(Page.Display);});
         }
         void LookPage()
         {
             var visuals=session.Visuals;
-            Choice("Graphics","Choose Smooth if movement in the headset is not fluid.",160,RenderQuality.Names,RenderQuality.Level,i=>{RenderQuality.Set(i);Render(Page.Visuals);});
-            Choice("Colour style",ConsultationVisuals.Descriptions[visuals.Preset],296,ConsultationVisuals.Names,visuals.Preset,i=>{visuals.Select(i,visuals.Strength,visuals.Glow);Render(Page.Visuals);});
+            Choice("Colour style",ConsultationVisuals.Descriptions[visuals.Preset],160,ConsultationVisuals.Names,visuals.Preset,i=>{visuals.Select(i,visuals.Strength,visuals.Glow);Render(Page.Visuals);});
+            string light=visuals.Brightness==0?"Normal":(visuals.Brightness>0?"+":"−")+Mathf.Abs(visuals.Brightness);
+            Stepper("Brightness  "+light,296,()=>{visuals.SetBrightness(visuals.Brightness-1);Render(Page.Visuals);},()=>{visuals.SetBrightness(visuals.Brightness+1);Render(Page.Visuals);},()=>visuals.Brightness>-ConsultationVisuals.MaxBrightness,()=>visuals.Brightness<ConsultationVisuals.MaxBrightness);
             if(visuals.Preset==0)return;
-            Stepper("Style strength  "+Mathf.RoundToInt(visuals.Strength*100)+"%",432,()=>{visuals.Select(visuals.Preset,visuals.Strength-.1f,visuals.Glow);Render(Page.Visuals);},()=>{visuals.Select(visuals.Preset,visuals.Strength+.1f,visuals.Glow);Render(Page.Visuals);},()=>visuals.Strength>0,()=>visuals.Strength<1);
-            ButtonAt("Soft glow: "+(visuals.Glow?"On":"Off"),Left,514,Span,52,()=>{visuals.Select(visuals.Preset,visuals.Strength,!visuals.Glow);Render(Page.Visuals);});
+            Stepper("Style strength  "+Mathf.RoundToInt(visuals.Strength*100)+"%",370,()=>{visuals.Select(visuals.Preset,visuals.Strength-.1f,visuals.Glow);Render(Page.Visuals);},()=>{visuals.Select(visuals.Preset,visuals.Strength+.1f,visuals.Glow);Render(Page.Visuals);},()=>visuals.Strength>0,()=>visuals.Strength<1);
+            ButtonAt("Soft glow: "+(visuals.Glow?"On":"Off"),Left,444,Span,52,()=>{visuals.Select(visuals.Preset,visuals.Strength,!visuals.Glow);Render(Page.Visuals);});
+        }
+        void GraphicsPage()
+        {
+            bool headset=UnityEngine.XR.XRSettings.isDeviceActive;void Again()=>Render(Page.Graphics);
+            Choice("Quality",RenderQuality.Descriptions[RenderQuality.Level],160,RenderQuality.Names,RenderQuality.Level,i=>{RenderQuality.Set(i);Again();});
+            Stepper("Resolution  "+RenderQuality.Resolution+"%",290,()=>{RenderQuality.SetResolution(RenderQuality.Resolution-5);Again();},()=>{RenderQuality.SetResolution(RenderQuality.Resolution+5);Again();},()=>RenderQuality.Resolution>RenderQuality.MinResolution,()=>RenderQuality.Resolution<RenderQuality.MaxResolution);
+            Row("Edge smoothing",364,RenderQuality.SmoothingNames,RenderQuality.Smoothing,i=>{RenderQuality.SetSmoothing(i);Again();});
+            Row("Shadows",438,RenderQuality.ShadowNames,RenderQuality.Shadows,i=>{RenderQuality.SetShadows(i);Again();});
+            Row("Contact shading",512,RenderQuality.ContactNames,RenderQuality.Contact,i=>{RenderQuality.SetContact(i);Again();});
+            Row("Reflections",586,RenderQuality.ReflectionNames,RenderQuality.Reflections,i=>{RenderQuality.SetReflections(i);Again();});
+            ButtonAt("Show frame rate: "+(session.FrameRateShown?"On":"Off"),Left,684,headset?Span:406,52,()=>{session.ShowFrameRate(!session.FrameRateShown);Again();});
+            if(!headset)ButtonAt("Frame limit: "+(session.FrameLimit>0?session.FrameLimit.ToString():"None"),Left+414,684,406,52,()=>{session.SetFrameLimit(session.FrameLimit==60?120:session.FrameLimit==120?0:60);Again();});
         }
         void AdvancedPage()
         {

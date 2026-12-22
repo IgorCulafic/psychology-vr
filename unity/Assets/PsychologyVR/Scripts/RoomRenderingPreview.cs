@@ -35,7 +35,7 @@ namespace PsychologyVR
                 view.transform.position=new Vector3(0,1.26f,.15f);view.transform.LookAt(new Vector3(0,1.23f,1.15f));view.fieldOfView=48;
                 capture(view,Path.Combine(folder,label+"-face.png"));
                 view.transform.SetPositionAndRotation(position,rotation);view.fieldOfView=fov;
-                if(i==1)passed &= room.WindowLight&&room.WindowLight.type==LightType.Spot&&room.WindowLight.shadows==LightShadows.Soft&&room.Probe&&room.Probe.resolution==256;
+                if(i==1)passed &= room.WindowLight&&room.WindowLight.type==LightType.Spot&&room.WindowLight.shadows==LightShadows.Soft&&room.Probe&&room.Probe.resolution==RenderQuality.ReflectionSize;
             }
             Time.timeScale=scale;
             session.PreviewEmotion("crying");
@@ -45,6 +45,9 @@ namespace PsychologyVR
             bool tears=face&&face.Tears&&face.Tears.Visible&&face.Tears.Wetness>.5f;passed &= tears;
             session.SetMenuOpen(true);menu.Render(ConsultationMenu.Page.Rendering);
             yield return new WaitForEndOfFrame();capture(view,Path.Combine(folder,"room-detail-menu.png"));
+            foreach(var page in new[]{ConsultationMenu.Page.Graphics,ConsultationMenu.Page.Visuals,ConsultationMenu.Page.Display})
+            {menu.Render(page);yield return new WaitForEndOfFrame();capture(view,Path.Combine(folder,"menu-"+page.ToString().ToLowerInvariant()+".png"));}
+            menu.Render(ConsultationMenu.Page.Rendering);
             bool toggle=false;foreach(var button in menu.GetComponentsInChildren<Button>())
                 if(button.GetComponentInChildren<Text>()?.text.StartsWith("Room detail:")==true){toggle=true;break;}
             passed &= toggle;

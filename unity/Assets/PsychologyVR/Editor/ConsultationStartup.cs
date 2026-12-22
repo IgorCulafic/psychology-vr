@@ -62,7 +62,7 @@ namespace PsychologyVR.Editor
         {
             var scene = EditorSceneManager.OpenScene(ScenePath);
             var session = UnityEngine.Object.FindFirstObjectByType<PrototypeSession>();
-            if (!scene.IsValid() || !session || !session.characterPrefab || !session.playerPrefab || !session.environmentPrefab)
+            if (!scene.IsValid() || !session || !session.characterPrefab && !session.HasAppearance("metahuman-alex") || !session.playerPrefab || !session.environmentPrefab)
                 throw new InvalidOperationException("Consultation scene or its required prefab references are missing.");
             EditorSceneManager.playModeStartScene = AssetDatabase.LoadAssetAtPath<SceneAsset>(ScenePath);
             if (!EditorSceneManager.playModeStartScene)
