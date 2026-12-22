@@ -110,7 +110,7 @@ namespace PsychologyVR
             if(!string.IsNullOrEmpty(streamTurnId))
             {Status="Playback could not be saved. Use Stop reply or Reconnect before continuing.";yield break;}
             busy=false;activeBeat=null;performance?.StopGesture();
-            Status=failed?failure:SessionEnded?"The patient ended the session. Open the menu to start a new conversation.":"Ready. Hold Space / right A to speak.";
+            Status=failed?failure:SessionEnded?"The client ended the session. Open the menu to start a new conversation.":"Ready. Hold Space / right A to speak.";
             Debug.Log("STREAM_PLAYBACK_FINISHED interrupted="+failed);
         }
     }

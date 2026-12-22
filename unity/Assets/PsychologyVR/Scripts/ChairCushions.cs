@@ -72,6 +72,13 @@ namespace PsychologyVR
             properties.SetVector(Forward,chair.forward);
         }
 
+        // The client is on the way in: the seat is flat until they sit on it. Call while they are still seated.
+        internal void ClearSeat()
+        {
+            if(!cushion||!pelvis||!chest)return;haveSeatedContacts=false;LateUpdate();
+            leftSeatPressure.z=rightSeatPressure.z=leftThighPressure.z=rightThighPressure.z=0;backLoad=0;
+        }
+
         void LateUpdate()
         {
             if(!cushion||!pelvis||!chest || (performance&&performance.IsPaused&&haveSeatedContacts))return;

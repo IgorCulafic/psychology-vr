@@ -140,8 +140,11 @@ namespace PsychologyVR.Editor
         {
             MenuSetup.SyncCatalog();
             if(!File.Exists(Scene)) CreatePrototype();
+            // -buildOutput <file.exe> keeps an existing build while a new one is tried.
+            var args=Environment.GetCommandLineArgs();int at=Array.IndexOf(args,"-buildOutput");
+            string output=at>=0&&at+1<args.Length?args[at+1]:"Builds/Windows/AlexPrototype.exe";
             var report=BuildPipeline.BuildPlayer(new BuildPlayerOptions {
-                scenes=File.Exists(BounceLightingSetup.ScenePath)?new[]{Scene,BounceLightingSetup.ScenePath}:new[]{Scene},locationPathName="Builds/Windows/AlexPrototype.exe",
+                scenes=File.Exists(BounceLightingSetup.ScenePath)?new[]{Scene,BounceLightingSetup.ScenePath}:new[]{Scene},locationPathName=output,
                 target=BuildTarget.StandaloneWindows64,options=BuildOptions.Development});
             if(report.summary.result!=UnityEditor.Build.Reporting.BuildResult.Succeeded)
                 throw new InvalidOperationException("Build failed: "+report.summary.result);

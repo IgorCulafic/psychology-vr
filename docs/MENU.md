@@ -2,17 +2,22 @@
 
 The game opens with a world-space menu. **Escape** on desktop or **right B** on Quest toggles it. Mouse clicks operate it on desktop; the right-controller ray and trigger operate the same buttons in VR. The ray is visible only while the menu is open.
 
-- **Session:** current scenario, latest character line, desktop text input/Send, Begin or Restart conversation, Stop reply, Return to room.
-- **Characters & situations:** grouped character cards, situation details and navigation, visual appearance selection, Start new conversation. Only Alex's earthquake situation has been authored so far. Both existing Alex appearances are selectable.
+The menu has four places, listed on the left:
 
-**Hide descriptions** on the character page enables student view. It hides backstory summaries and teaching focus, and replaces descriptive situation titles with neutral case numbers in both the picker and Session page. Names, ages, portraits and navigation remain available. **Show descriptions** restores the information. The preference persists between launches; it does not change the AI's profile or hide dialogue the character actually speaks.
-- **Settings:** speech volume, subtitles, microphone selection, seated recentering, reconnect, character performance preview and Quit game. Volume, subtitle visibility and microphone selection persist between launches.
+- **Session:** the current client and last reply, typing and Send on desktop, Begin or Start again, Stop reply, Save session log, Change student.
+- **Clients:** choose a person and one of their situations, then start a new conversation.
+- **Notes:** your private notes and the clipboard pages. See [notes and objects](NOTES_AND_OBJECTS.md).
+- **Settings:** four tabs. **Sound** has speech volume, microphone and subtitles. **Comfort** has recentre, client movement (Calm, Natural or Lively), whether the client walks in and out, and the desktop window. **Look** has graphics quality and colour style. **Advanced** holds everything used only for setup and testing: dialogue model, reconnect, character preview, appearance, room detail, bounced lighting and skin shading.
+
+**Hide descriptions** on the Clients page enables student view. It hides backstory summaries and teaching focus, and replaces descriptive situation titles with neutral case numbers on both the Clients and Session pages. Names, ages, portraits and navigation remain available. **Show descriptions** restores the information. The preference persists between launches; it does not change the AI's profile or hide dialogue the client actually speaks.
+
+Volume, subtitles, microphone, movement, graphics and colour choices persist between launches. An appearance chosen under Advanced applies to the next conversation started from Clients.
 
 Opening the menu pauses speech playback and blocks new speech input; a pending model request may finish preparing a reply and waits until the menu closes to play it. Opening while recording discards that partial recording. Closing resumes paused speech. Starting a new conversation cancels pending work and clears the old history instead of resuming it. Recenter also repositions an open menu in front of the player. A trigger already held while opening must be released and pressed again to select a button.
 
 In the room, hold **Space / right A** to record and release to send. Desktop right-mouse look is disabled while the menu is open so it does not compete with menu input. **Left X** still recenters. VR text input does not open a virtual keyboard; use voice outside the menu.
 
-The desk console and permanent desktop options panel have been removed. Subtitles remain in the room when enabled. Developer-facing provider names and emotion previews are inside Settings → Character preview.
+The desk console and permanent desktop options panel have been removed. Subtitles remain in the room when enabled. Provider names and the character preview are inside Settings → Advanced.
 
 Extending the character library is documented in `../characters/README.md`.
 

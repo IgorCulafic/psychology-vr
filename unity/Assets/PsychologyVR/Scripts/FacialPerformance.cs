@@ -55,7 +55,7 @@ namespace PsychologyVR
             metaRig=GetComponent<MetaHumanJointRig>();
             if(metaRig)
             {
-                metaRig.Initialize();head=metaRig.Head;ShapeBindingCount=metaRig.BindingCount;automaticGaze=false;
+                metaRig.Initialize();head=metaRig.Head;ShapeBindingCount=metaRig.BindingCount;
                 faceSkin=metaRig.skin;flushBlock=new MaterialPropertyBlock();
                 Tears=gameObject.AddComponent<FaceTears>();
                 Tears.filmOpacity=.18f;Tears.beadOpacity=.32f;
@@ -120,7 +120,12 @@ namespace PsychologyVR
             blink=Mathf.Max(blink,Mathf.Max(targets["BlinkLeft"],targets["BlinkRight"]));
             targets["BlinkLeft"]=targets["BlinkRight"]=blink;
             targets["EyeWide"]*=1-blink;
-            UpdateGaze(emotion);
+            if(metaRig)UpdateMetaHumanGaze(emotion,intensity);else UpdateGaze(emotion);
+            if(body&&body.Gesture=="wince"&&!body.TransientsSuppressed)
+            {
+                float wince=Mathf.Sin(Mathf.Clamp01(body.GestureTime/Mathf.Max(.1f,body.GestureDuration))*Mathf.PI);
+                targets["EyeSquint"]=Mathf.Max(targets["EyeSquint"],wince*.75f);targets["BrowTense"]=Mathf.Max(targets["BrowTense"],wince*.6f);
+            }
             UpdateMouth();
             if(jawOverride>=0)targets["JawOpen"]=jawOverride;
             if(puckerOverride>=0)targets["MouthPucker"]=puckerOverride;
@@ -129,7 +134,7 @@ namespace PsychologyVR
             foreach(string shape in Shapes)
             {
                 bool speechShape=shape=="JawOpen"||shape=="MouthPucker"||shape=="MouthWide"||shape=="MouthPress";
-                float rate=shape.StartsWith("Blink")?70:speechShape&&speaking?22:body?3/body.TransitionSeconds:5;
+                float rate=shape.StartsWith("Blink")?70:metaRig&&shape.StartsWith("EyeLook")?30:speechShape&&speaking?22:body?3/body.TransitionSeconds:5;
                 weights[shape]=Mathf.Lerp(weights[shape],Mathf.Clamp01(targets[shape]),1-Mathf.Exp(-rate*Time.deltaTime));
             }
             foreach(var binding in bindings)binding.renderer.SetBlendShapeWeight(binding.index,weights[binding.name]*ShapeGain(binding.name)*100);
@@ -173,6 +178,30 @@ namespace PsychologyVR
             targets["JawOpen"]*=Mathf.Lerp(.6f,1,level);
             targets["UpperLipRaise"]*=CurrentMouthCue=="A"?.1f:.5f;
         }
+        void UpdateMetaHumanGaze(string emotion,float intensity)
+        {
+            if(!automaticGaze||!head||!conversationTarget||(body&&body.IsPaused))return;
+            var acting=metaRig.HeadActing;
+            Vector3 toListener=transform.InverseTransformDirection(conversationTarget.position-(head.position+transform.up*.06f)).normalized;
+            var listener=Direction(toListener);
+            // Look where you are going, unless the student is roughly ahead. Nobody storming out looks back.
+            if(metaRig.Walk!=null&&(metaRig.Walk.State==ClientWalk.Phase.Leaving||metaRig.Walk.State==ClientWalk.Phase.Entering&&Mathf.Abs(listener.y)>42))listener=new Vector2(5,0);
+            acting.Tick(new SeatedHeadActing.Input
+            {
+                emotion=emotion,intensity=intensity,dt=Time.deltaTime,speaking=IsSpeaking,
+                listening=body&&body.Listening,thinking=body&&body.Thinking,suppressed=body&&body.TransientsSuppressed,
+                gesture=body?body.Gesture:"none",gestureTime=body?body.GestureTime:0,gestureDuration=body?body.GestureDuration:0,
+                gaze=!gazeAversion?"listener":body?body.DirectedGaze:"automatic",recordedFace=metaRig.PlayingRecordedFace,
+                listener=listener,body=metaRig.BodyHeadDirection
+            });
+            if(acting.ShiftedGaze&&UnityEngine.Random.value<.35f)BlinkNow();
+            EyeYaw=acting.Eyes.y;
+            // Each identity's eye poses have their own measured range.
+            targets["EyeLookRight"]=Mathf.Clamp01(acting.Eyes.y/metaRig.EyeRange.y);targets["EyeLookLeft"]=Mathf.Clamp01(-acting.Eyes.y/metaRig.EyeRange.x);
+            targets["EyeLookDown"]=Mathf.Clamp01(acting.Eyes.x/metaRig.EyeRange.w);targets["EyeLookUp"]=Mathf.Clamp01(-acting.Eyes.x/metaRig.EyeRange.z);
+        }
+        // (down, right) angles of a direction in the actor's frame.
+        internal static Vector2 Direction(Vector3 d)=>new Vector2(-Mathf.Asin(Mathf.Clamp(d.y,-1,1)),Mathf.Atan2(d.x,d.z))*Mathf.Rad2Deg;
         void UpdateGaze(string emotion)
         {
             if(!automaticGaze || !head || !conversationTarget || (body && body.GazeWeight<.01f))return;

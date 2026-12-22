@@ -83,10 +83,12 @@ namespace PsychologyVR
             if(!ConfigureServiceOverride())return;
             ConfigureHeadsetFreeStress();
             Application.runInBackground = true;
+            RenderQuality.Load();
             NaturalSkin=PlayerPrefs.GetInt("NaturalSkin",1)==1;
             if(loadedRoom||environmentPrefab)
             {
                 var room=loadedRoom?loadedRoom:Instantiate(environmentPrefab);
+                room.AddComponent<RoomDressing>().Build();InitializeDoor(room);
                 if(loadedRoom){Bounce=room.AddComponent<BakedRoomLighting>();Bounce.Initialize();}
                 Room=room.AddComponent<RoomRendering>();Room.Initialize();
                 chairCushions=room.AddComponent<ChairCushions>();
@@ -106,11 +108,12 @@ namespace PsychologyVR
                 playerAvatar=player.AddComponent<SeatedPlayerAvatar>();playerAvatar.Initialize(origin,view);
                 playerAvatar.Recentered=()=>{if(MenuOpen)menu?.Reposition();};
             }
+            InitializeProps(Room?Room.gameObject:null);
             Catalog=ScenarioCatalog.Load();CurrentScenario=Catalog.Find(Catalog.default_scenario_id);
             if(appearances==null || appearances.Length==0)appearances=new[]{new CharacterAppearance{id="jumper",label="Jumper",prefab=characterPrefab,seatedClip=seatedClip}};
             ActiveAppearance=CurrentScenario.avatar_id;SpawnCharacter(ActiveAppearance);
-            subtitleText = Label("Subtitles", new Vector3(0,1.03f,.35f), .005f, TextAnchor.MiddleCenter);
-            inputStatusText = Label("Speech input status", new Vector3(0,.85f,.35f), .003f, TextAnchor.MiddleCenter);
+            subtitleText = Label("Subtitles", new Vector3(0,.93f,-.28f), .0032f, TextAnchor.MiddleCenter);subtitlePanel=CaptionPanel(subtitleText);
+            inputStatusText = Label("Speech input status", new Vector3(0,.815f,-.30f), .0021f, TextAnchor.MiddleCenter);
             SpeechVolume=PlayerPrefs.GetFloat("SpeechVolume",1);SubtitlesEnabled=PlayerPrefs.GetInt("Subtitles",1)==1;voice.volume=SpeechVolume;
             menu=gameObject.AddComponent<ConsultationMenu>();menu.Initialize(this,view);
             var pointer = new GameObject("Right controller pointer");
@@ -122,8 +125,8 @@ namespace PsychologyVR
             controllerRay.sharedMaterial.SetColor("_EmissionColor",new Color(.3f,.9f,.8f));
             if (Microphone.devices.Length > 0) micDevice = Microphone.devices[0];
             string savedMic=PlayerPrefs.GetString("Microphone","");if(Array.IndexOf(Microphone.devices,savedMic)>=0)micDevice=savedMic;
-            bool diagnostic=Array.Exists(Environment.GetCommandLineArgs(),a=>a=="--integration-preview"||a=="--record-alex"||a=="--alex-preview"||a=="--environment-preview"||a=="--smoke-test"||a=="--visuals-preview"||a=="--performance-replay"||a=="--streaming-check"||a=="--headset-free-stress"||a=="--student-name-check");
-            bool metaCheck=Array.IndexOf(Environment.GetCommandLineArgs(),"--metahuman-check")>=0||Array.IndexOf(Environment.GetCommandLineArgs(),"--seated-idle-check")>=0||Array.IndexOf(Environment.GetCommandLineArgs(),"--seated-gesture-check")>=0;
+            bool diagnostic=Array.Exists(Environment.GetCommandLineArgs(),a=>a=="--integration-preview"||a=="--record-alex"||a=="--alex-preview"||a=="--environment-preview"||a=="--smoke-test"||a=="--visuals-preview"||a=="--performance-replay"||a=="--streaming-check"||a=="--headset-free-stress"||a=="--student-name-check"||a=="--interaction-check"||a=="--walk-check"||a=="--walk-conversation-check");
+            bool metaCheck=Array.IndexOf(Environment.GetCommandLineArgs(),"--metahuman-check")>=0||Array.IndexOf(Environment.GetCommandLineArgs(),"--seated-idle-check")>=0||Array.IndexOf(Environment.GetCommandLineArgs(),"--seated-gesture-check")>=0||Array.IndexOf(Environment.GetCommandLineArgs(),"--movement-check")>=0;
             SetMenuOpen(!diagnostic&&!metaCheck);
             if(Array.IndexOf(Environment.GetCommandLineArgs(),"--menu-preview")>=0)StartCoroutine(MenuPreview.Run(this,menu,view,Capture));
             if(Array.IndexOf(Environment.GetCommandLineArgs(),"--visuals-preview")>=0) StartCoroutine(VisualsPreview.Run(this,menu,view,Capture));
@@ -131,13 +134,16 @@ namespace PsychologyVR
             else if(Array.IndexOf(Environment.GetCommandLineArgs(),"--record-alex")>=0) StartCoroutine(AlexAnimationRecorder.Run(face,voice));
             else if(Array.IndexOf(Environment.GetCommandLineArgs(),"--alex-preview")>=0) StartCoroutine(AlexPerformancePreview.Run(face,voice,view,Capture));
             else if(Array.IndexOf(Environment.GetCommandLineArgs(),"--environment-preview")>=0) StartCoroutine(EnvironmentPreview());
-            else if(metaCheck)StartCoroutine(MetaHumanCheck());
+            else if(metaCheck)StartCoroutine(Array.IndexOf(Environment.GetCommandLineArgs(),"--movement-check")>=0?MovementCheck():MetaHumanCheck());
             else StartCoroutine(Connect());
             if(Array.IndexOf(Environment.GetCommandLineArgs(),"--smoke-test")>=0) StartCoroutine(SmokeTest());
             if(Array.IndexOf(Environment.GetCommandLineArgs(),"--performance-replay")>=0) StartCoroutine(CheckPerformancePlayback());
             if(Array.IndexOf(Environment.GetCommandLineArgs(),"--streaming-check")>=0) StartCoroutine(CheckStreamingPlayback());
             if(Array.IndexOf(Environment.GetCommandLineArgs(),"--headset-free-stress")>=0) StartCoroutine(HeadsetFreeStress());
             if(Array.IndexOf(Environment.GetCommandLineArgs(),"--student-name-check")>=0) StartCoroutine(CheckStudentNamePrompt());
+            if(Array.IndexOf(Environment.GetCommandLineArgs(),"--walk-check")>=0) StartCoroutine(WalkCheck());
+            if(Array.IndexOf(Environment.GetCommandLineArgs(),"--walk-conversation-check")>=0) StartCoroutine(WalkConversationCheck());
+            if(Array.IndexOf(Environment.GetCommandLineArgs(),"--interaction-check")>=0) StartCoroutine(InteractionPreview.Run(this,menu,view,playerAvatar,Capture));
         }
 
         IEnumerator Start()
@@ -261,6 +267,18 @@ namespace PsychologyVR
             return text;
         }
 
+        Transform subtitlePanel;string previewCaption;
+        internal void PreviewCaption(string text)=>previewCaption=text;
+        static Transform CaptionPanel(TextMesh label)
+        {
+            var panel=new MeshSketch().Picture(Vector3.zero,Vector3.back,Vector3.up,1,1).Build("Subtitle panel",label.transform,new Material(Shader.Find("Sprites/Default")){color=new Color(.03f,.045f,.04f,.72f),renderQueue=2990},false);
+            panel.transform.localPosition=new Vector3(0,0,.004f);return panel.transform;
+        }
+        void FitCaptionPanel()
+        {
+            bool shown=!string.IsNullOrWhiteSpace(subtitleText.text);subtitlePanel.gameObject.SetActive(shown);if(!shown)return;
+            var size=subtitleText.GetComponent<MeshRenderer>().localBounds.size;subtitlePanel.localScale=new Vector3(size.x+.05f,size.y+.035f,1);
+        }
         public bool HasAppearance(string id)=>Array.Exists(appearances,a=>a.id==id&&a.Available);
         void SpawnCharacter(string id)
         {
@@ -277,7 +295,7 @@ namespace PsychologyVR
             else if(!actor.GetComponent<MetaHumanJointRig>())CandidateSeatedPose.Apply(actor);
             performance=actor.AddComponent<PerformanceDriver>();performance.seatedAnimation=animation;performance.useStaticSeatedPose=!appearance.seatedClip;
             face=actor.AddComponent<FacialPerformance>();face.body=performance;face.conversationTarget=view.transform;
-            chairCushions?.SetPatient(actor);
+            chairCushions?.SetPatient(actor);PrepareClient(actor);
             var emitter=new GameObject("Character voice");emitter.transform.SetParent(face.Head?face.Head:actor.transform,false);
             voice=emitter.AddComponent<AudioSource>();voice.spatialBlend=1;voice.minDistance=1;voice.maxDistance=8;voice.volume=SpeechVolume;
             ActiveAppearance=id;
@@ -321,7 +339,7 @@ namespace PsychologyVR
         {
             if(!open&&NamePromptOpen){menu.CancelStudentName();return;}
             if(open && recording){Microphone.End(micDevice);recording=false;if(microphoneClip)Destroy(microphoneClip);Status="Recording discarded. Return to the room to speak.";}
-            MenuOpen=open;paused=open;face?.PauseSpeech(open);performance?.PausePerformance(open);if(voice){if(open)voice.Pause();else voice.UnPause();}
+            MenuOpen=open;paused=open;if(door)door.Paused=open;face?.PauseSpeech(open);performance?.PausePerformance(open);if(voice){if(open)voice.Pause();else voice.UnPause();}
             if(open)InputDevices.GetDeviceAtXRNode(XRNode.RightHand).TryGetFeatureValue(CommonUsages.triggerButton,out lastTrigger);
             if(playerAvatar)playerAvatar.AllowDesktopLook=!open;
             menu?.Show(open);
@@ -379,9 +397,9 @@ namespace PsychologyVR
                 ClearSessionExportStatus();
                 sessionId=reply.session_id;sessionGeneration=reply.generation;bool sameCharacter=CurrentScenario.character_id==selected.character_id;CurrentScenario=selected;
                 Relationship=reply.relationship;StudentName=reply.student_name??connectionName??"";
-                if(!sameCharacter&&HasAppearance(selected.avatar_id))SpawnCharacter(selected.avatar_id);
+                if(!sameCharacter&&HasAppearance(selected.avatar_id))SpawnCharacter(selected.avatar_id);else SeatClient();
                 initialEmotion=reply.initial_emotion;initialIntensity=reply.initial_intensity;HasConversation=false;
-                performance?.Apply(initialEmotion,initialIntensity,"none");Status="Ready. Choose a character or return to the room to begin.";
+                performance?.Apply(initialEmotion,initialIntensity,"none");Status="Ready. Choose a client or return to the room to begin.";
             }
             else sessionId=null;
             IsSwitching=false;if(MenuOpen)menu.Render(menu.CurrentPage);
@@ -404,15 +422,16 @@ namespace PsychologyVR
         }
         IEnumerator SwitchScenario(ScenarioEntry entry,string appearanceId,string studentName,string firstText,bool opening)
         {
-            IsSwitching=true;CancelLocal();int token=version;Status="Preparing "+entry.character_name+"…";
+            IsSwitching=true;yield return FinishNotes();CancelLocal();int token=version;Status="Preparing "+entry.character_name+"…";
             if(!string.IsNullOrEmpty(streamTurnId))yield return FinishStream(true);
             Reply reply=null;yield return Post("/session",new RequestBody{scenario_id=entry.id,replace_session_id=sessionId,student_name=studentName},raw=>reply=JsonUtility.FromJson<Reply>(raw));
             if(token!=version){IsSwitching=false;yield break;}
             if(reply==null){IsSwitching=false;yield break;}
             ClearSessionExportStatus();
-            sessionId=reply.session_id;sessionGeneration=reply.generation;CurrentScenario=entry;SpawnCharacter(appearanceId);performance.Apply(reply.initial_emotion,reply.initial_intensity,"none",true);
+            sessionId=reply.session_id;sessionGeneration=reply.generation;CurrentScenario=entry;SpawnCharacter(appearanceId);performance.Apply(reply.initial_emotion,reply.initial_intensity,"none",true);WalkIn();
             Relationship=reply.relationship;StudentName=reply.student_name??studentName;
             initialEmotion=reply.initial_emotion;initialIntensity=reply.initial_intensity;HasConversation=false;
+            Notes.Clear();NoteDraft=NoteStatus="";conversationStarted=Time.realtimeSinceStartup;if(Props)Props.Notes.MarkAllUnsaved();
             input="";IsSwitching=false;SetMenuOpen(false);Status="Ready.";Submit(firstText,opening);
         }
 
@@ -469,7 +488,8 @@ namespace PsychologyVR
                         else { Status="Speech audio could not be loaded."; busy=false; yield break; }
                     }
                 }
-                while(paused && token==version) yield return null;
+                // The first words wait until the client has sat down.
+                while((paused||ClientMoving) && token==version) yield return null;
                 if(token!=version){if(clip)Destroy(clip);yield break;}
                 performance?.BeginBeat(segment);
                 activeBeat=segment;
@@ -505,7 +525,7 @@ namespace PsychologyVR
                 performance?.StopGesture();
                 yield return PerformancePause(Mathf.Clamp(segment.hold_after_seconds,0,1.5f),token);
             }
-            if(token==version) { if(!streaming)busy=false; activeBeat=null; performance?.StopGesture(); Status=SessionEnded?"The patient ended the session. Open the menu to start a new conversation.":"Ready. Hold Space / right A to speak."; }
+            if(token==version) { if(!streaming)busy=false; activeBeat=null; performance?.StopGesture(); Status=SessionEnded?"The client ended the session. Open the menu to start a new conversation.":"Ready. Hold Space / right A to speak."; }
         }
 
         public void Interrupt(bool reset)
@@ -524,13 +544,15 @@ namespace PsychologyVR
             yield return Post(reset?"/reset":"/interrupt",PlaybackRequest(),raw=>reply=JsonUtility.FromJson<Reply>(raw),false);
             if(token!=version) yield break;
             busy=false;
-            if(reply!=null) { Relationship=reply.relationship;sessionGeneration=reply.generation;streamTurnId=null;streamCompleted=0;streamPartialSeconds=0;Status=reset?"Session reset. Begin when ready.":SessionEnded?"The patient ended the session. Start a new conversation from the menu.":"Stopped."; if(reset){ClearSessionExportStatus();Relationship=null;performance?.Apply(initialEmotion,initialIntensity,"none");HasConversation=false;} }
+            // After a reset the client who walked out comes back in.
+            if(reset&&reply!=null&&Walk!=null&&Walk.State!=ClientWalk.Phase.Seated&&!WalkIn())SeatClient();
+            if(reply!=null) { Relationship=reply.relationship;sessionGeneration=reply.generation;streamTurnId=null;streamCompleted=0;streamPartialSeconds=0;Status=reset?"Session reset. Begin when ready.":SessionEnded?"The client ended the session. Start a new conversation from the menu.":"Stopped."; if(reset){ClearSessionExportStatus();Relationship=null;performance?.Apply(initialEmotion,initialIntensity,"none");HasConversation=false;} }
         }
 
         void StartRecording()
         {
             if(recording)return;
-            if(SessionEnded){Status="The patient ended the session. Start a new conversation from the menu.";return;}
+            if(SessionEnded){Status="The client ended the session. Start a new conversation from the menu.";return;}
             if(busy || paused || MenuOpen || IsSwitching || string.IsNullOrEmpty(sessionId))
             {
                 Status=MenuOpen||paused?"Close the menu before holding A to speak.":busy?"Please wait for the reply, or use Menu > Stop reply.":"Reconnect in Settings before speaking.";
@@ -538,14 +560,19 @@ namespace PsychologyVR
                 return;
             }
             if(string.IsNullOrEmpty(StudentName)||!string.IsNullOrEmpty(launchStudentName)){PromptForStudentName(CurrentScenario,ActiveAppearance,"",true);return;}
-            if(string.IsNullOrEmpty(micDevice)) { Status="No microphone found."; return; }
+            recordingNote=false;
+            if(BeginMicrophone())Status="Listening... release Space / right A when finished.";
+        }
+        bool BeginMicrophone()
+        {
+            if(string.IsNullOrEmpty(micDevice)) { Status="No microphone found."; return false; }
             try { microphoneClip=Microphone.Start(micDevice,false,40,16000); }
-            catch(Exception error) { Status="Microphone could not start. Check the input in Settings.";Debug.LogWarning("MIC_START_FAILED "+error.GetType().Name+" device="+micDevice);return; }
-            if(!microphoneClip){Status="Microphone could not start. Check the input in Settings.";Debug.LogWarning("MIC_START_FAILED null clip device="+micDevice);return;}
+            catch(Exception error) { Status="Microphone could not start. Check the input in Settings.";Debug.LogWarning("MIC_START_FAILED "+error.GetType().Name+" device="+micDevice);return false; }
+            if(!microphoneClip){Status="Microphone could not start. Check the input in Settings.";Debug.LogWarning("MIC_START_FAILED null clip device="+micDevice);return false;}
             recording=true; recordingStarted=Time.realtimeSinceStartup;microphonePeak=0;
             microphoneMeter=new float[256*microphoneClip.channels];
             Debug.Log("MIC_START device="+micDevice+" rate="+microphoneClip.frequency);
-            Status="Listening... release Space / right A when finished.";
+            return true;
         }
 
         IEnumerator PerformancePause(float seconds,int token)
@@ -574,7 +601,7 @@ namespace PsychologyVR
                 for(int i=0;i<samples;i++) { float value=0; for(int c=0;c<channels;c++) value+=data[i*channels+c]; writer.Write((short)(Mathf.Clamp(value/channels,-1,1)*32767)); }
                 bytes=stream.ToArray();
             }
-            StartCoroutine(Transcribe(bytes));
+            StartCoroutine(recordingNote?TranscribeNote(bytes):Transcribe(bytes));
         }
         IEnumerator Transcribe(byte[] wav)
         {
@@ -610,14 +637,15 @@ namespace PsychologyVR
             if(keyboard!=null)
             {
                 if(!NamePromptOpen&&keyboard.spaceKey.wasPressedThisFrame && GUI.GetNameOfFocusedControl()!="ConversationInput") StartRecording();
-                if(keyboard.spaceKey.wasReleasedThisFrame) EndRecording();
+                if(keyboard.spaceKey.wasReleasedThisFrame&&!recordingNote) EndRecording();
                 if(keyboard.escapeKey.wasPressedThisFrame) SetMenuOpen(!MenuOpen);
             }
             var controller=InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
             controller.TryGetFeatureValue(CommonUsages.secondaryButton,out bool menuButton);
             if(menuButton&&!menuHeld)SetMenuOpen(!MenuOpen);menuHeld=menuButton;
             controller.TryGetFeatureValue(CommonUsages.primaryButton,out bool held);
-            if(held && !controllerHeld) StartRecording(); if(!held && controllerHeld) EndRecording(); controllerHeld=held;
+            if(held && !controllerHeld) StartRecording(); if(!held && controllerHeld && !recordingNote) EndRecording(); controllerHeld=held;
+            UpdateNotes();
             Vector3 pointerStart=Vector3.zero,pointerDirection=Vector3.forward;
             bool pointing=playerAvatar && playerAvatar.RightPointer(out pointerStart,out pointerDirection);
             controllerRay.enabled=pointing&&MenuOpen;
@@ -637,12 +665,15 @@ namespace PsychologyVR
                 if(position>=256 && microphoneClip.GetData(microphoneMeter,position-256))
                     foreach(float sample in microphoneMeter)microphonePeak=Mathf.Max(microphonePeak,Mathf.Abs(sample));
             }
-            UpdateDesktopDisplay();
-            subtitleText.text=SubtitlesEnabled&&!MenuOpen&&!DesktopDisplayActive?Wrap(Subtitle,55):"";
+            // The person nods while the student talks and looks aside while thinking of an answer.
+            if(performance){performance.Listening=previewListening??(recording&&!recordingNote);performance.Thinking=previewListening.HasValue?previewThinking:busy&&!recording&&activeBeat==null;}
+            UpdateClientWalk();UpdateDesktopDisplay();
+            subtitleText.text=previewCaption!=null?Wrap(previewCaption,55):SubtitlesEnabled&&!MenuOpen&&!DesktopDisplayActive?Wrap(Subtitle,55):"";
             subtitleText.transform.rotation=Quaternion.LookRotation(subtitleText.transform.position-view.transform.position);
+            FitCaptionPanel();
             if(inputStatusText)
             {
-                inputStatusText.text=MenuOpen||DesktopDisplayActive?"":Wrap(recording?"Listening · "+(microphonePeak>.001f?"signal detected":"no signal yet")+"\nRelease A when finished.":Status,64);
+                inputStatusText.text=MenuOpen||DesktopDisplayActive?"":Wrap(recording?"Listening · "+(microphonePeak>.001f?"signal detected":"no signal yet")+"\nRelease A when finished.":WalkStatus()??Status,64);
                 inputStatusText.color=recording?new Color(.65f,1,.7f):new Color(.82f,.9f,.86f);
                 inputStatusText.transform.rotation=Quaternion.LookRotation(inputStatusText.transform.position-view.transform.position);
             }
@@ -659,7 +690,7 @@ namespace PsychologyVR
         void OnGUI()
         {
             if(!menu||XRSettings.isDeviceActive||MenuOpen)return;
-            GUI.Label(new Rect(20,Screen.height-32,700,26),"Esc · Menu    Space · Hold to speak    Right mouse · Look");
+            GUI.Label(new Rect(20,Screen.height-32,900,26),"Esc · Menu    Space · Hold to speak    N · Clipboard    B · Hold to dictate a note    Left mouse · Pick up    Right mouse · Look");
         }
         void OnDestroy()
         {

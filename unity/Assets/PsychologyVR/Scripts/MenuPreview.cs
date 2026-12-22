@@ -19,7 +19,7 @@ namespace PsychologyVR
             {
                 float until=Time.realtimeSinceStartup+30;
                 while(!session.CanSelect&&Time.realtimeSinceStartup<until)yield return null;
-                menu.Render(ConsultationMenu.Page.Settings);
+                menu.Render(ConsultationMenu.Page.Rendering);
                 var modelButton=Array.Find(menu.GetComponentsInChildren<Button>(),b=>b.name=="Dialogue model");
                 modelButton.onClick.Invoke();
                 while(session.Models==null&&Time.realtimeSinceStartup<until)yield return null;
@@ -44,8 +44,16 @@ namespace PsychologyVR
             if(hits.Count>0&&hits[0].gameObject==chooser.gameObject)ExecuteEvents.Execute(hits[0].gameObject,mouse,ExecuteEvents.pointerClickHandler);
             yield return null;yield return new WaitForEndOfFrame();report.desktopClick=menu.CurrentPage==ConsultationMenu.Page.Characters;
             capture(view,Path.Combine(folder,"menu-characters.png"));
-            Find("Appearance: Jumper").onClick.Invoke();yield return null;yield return new WaitForEndOfFrame();capture(view,Path.Combine(folder,"menu-original-appearance.png"));
-            Find("Appearance: Original Alex").onClick.Invoke();yield return null;
+            menu.Render(ConsultationMenu.Page.Rendering);yield return null;
+            // Step through every look once and come back to the first.
+            Button Look()=>Array.Find(menu.GetComponentsInChildren<Button>(),b=>b.name.StartsWith("Appearance: "));
+            string firstLook=Look().name;bool sawOriginal=false;
+            for(int i=0;i<session.Appearances.Length;i++)
+            {
+                Look().onClick.Invoke();yield return null;
+                if(Look().name=="Appearance: Original Alex"){sawOriginal=true;yield return new WaitForEndOfFrame();capture(view,Path.Combine(folder,"menu-original-appearance.png"));}
+            }
+            if(!sawOriginal||Look().name!=firstLook){Debug.LogError("MENU_PREVIEW_FAILED: appearance choice");Application.Quit(4);yield break;}
             var settings=Find("Settings");var target=settings.GetComponent<BoxCollider>().bounds.center;
             Physics.SyncTransforms();
             if(Physics.Raycast(view.transform.position,(target-view.transform.position).normalized,out var hit,3,1<<5))
@@ -54,7 +62,7 @@ namespace PsychologyVR
             float originalVolume=session.SpeechVolume;bool originalSubtitles=session.SubtitlesEnabled;
             session.SetVolume(.7f);session.SetSubtitles(false);report.settingsPersisted=Mathf.Abs(PlayerPrefs.GetFloat("SpeechVolume")-.7f)<.01f&&PlayerPrefs.GetInt("Subtitles")==0;
             session.SetVolume(originalVolume);session.SetSubtitles(originalSubtitles);
-            session.StartScenario(session.CurrentScenario.id,"original-alex");
+            session.StartScenario(session.CurrentScenario.id,"original-alex");yield return EnterStudentName(menu);
             deadline=Time.realtimeSinceStartup+45;
             while((session.IsSwitching||!session.IsBusy)&&Time.realtimeSinceStartup<deadline)yield return null;
             var voice=Array.Find(UnityEngine.Object.FindObjectsByType<AudioSource>(FindObjectsSortMode.None),a=>a.gameObject.name=="Character voice");
@@ -66,12 +74,19 @@ namespace PsychologyVR
                 session.SetMenuOpen(true);float t=voice.time;yield return new WaitForSecondsRealtime(.3f);report.pauseFreezes=Mathf.Abs(voice.time-t)<.03f;
                 session.SetMenuOpen(false);yield return new WaitForSecondsRealtime(.3f);report.resumeAdvances=voice.time>t+.1f;
             }
-            session.SetMenuOpen(true);session.StartScenario(session.CurrentScenario.id,"jumper");
+            session.SetMenuOpen(true);session.StartScenario(session.CurrentScenario.id,"jumper");yield return EnterStudentName(menu);
             deadline=Time.realtimeSinceStartup+45;while((session.IsSwitching||session.ActiveAppearance!="jumper"||string.IsNullOrEmpty(session.Subtitle))&&Time.realtimeSinceStartup<deadline)yield return null;
             report.restartedScenario=session.ActiveAppearance=="jumper"&&!string.IsNullOrEmpty(session.Subtitle);
             yield return new WaitForSeconds(.3f);yield return new WaitForEndOfFrame();capture(view,Path.Combine(folder,"menu-closed-room.png"));
             report.passed=report.startupOpen&&report.desktopClick&&report.controllerRay&&report.pauseFreezes&&report.resumeAdvances&&report.switchedAppearance&&report.restartedScenario&&report.hiddenAfterStart&&report.settingsPersisted;
             File.WriteAllText(Path.Combine(folder,"menu-check.json"),JsonUtility.ToJson(report,true));Debug.Log(report.passed?"MENU_PREVIEW_OK":"MENU_PREVIEW_FAILED");Application.Quit(report.passed?0:4);
+        }
+        // Every new conversation asks who is taking part.
+        public static IEnumerator EnterStudentName(ConsultationMenu menu)
+        {
+            yield return null;if(!menu.WaitingForStudentName)yield break;
+            Array.Find(menu.GetComponentsInChildren<InputField>(),f=>f.gameObject.name=="Student name").text="Automated check";yield return null;
+            Array.Find(menu.GetComponentsInChildren<Button>(),b=>b.name=="Start conversation").onClick.Invoke();yield return null;
         }
         [Serializable] class DescriptionReport {public bool hiddenPicker,hiddenSession,staysHiddenOnReopen,preferenceSaved,restoresDescriptions,passed;}
         static IEnumerator DescriptionPreview(PrototypeSession session,ConsultationMenu menu,Camera view,Action<Camera,string> capture,string folder)

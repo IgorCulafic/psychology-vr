@@ -109,17 +109,27 @@ namespace PsychologyVR
         {
             position=trackingOrigin.TransformPoint(rightPosition+calibration);direction=trackingOrigin.TransformDirection(rightRotation*Vector3.forward);return RightTracked;
         }
+        // Fingers close to this amount while something is held; -1 follows the controller.
+        float leftHold=-1,rightHold=-1;
+        public void SetHold(bool isLeft,float curl){if(isLeft)leftHold=curl;else rightHold=curl;}
+        // Middle of the palm in world space. Forward runs along the fingers; down leaves the palm.
+        public bool HandPose(bool isLeft,out Vector3 palm,out Quaternion rotation,out float grip,out float trigger)
+        {
+            palm=Vector3.zero;rotation=Quaternion.identity;grip=isLeft?leftGrip:rightGrip;trigger=isLeft?leftTrigger:rightTrigger;
+            if(!ready||!(isLeft?LeftTracked:RightTracked))return false;
+            rotation=trackingOrigin.rotation*(isLeft?leftRotation:rightRotation);palm=(isLeft?left:right).hand.position+rotation*new Vector3(0,-.030f,.085f);return true;
+        }
         void LateUpdate()
         {
             if(!ready)return;
             foreach(var p in rest){p.bone.localPosition=p.position;p.bone.localRotation=p.rotation;}
             Vector3 offset=Quaternion.Inverse(seatRotation)*(view.transform.position-transform.TransformPoint(SeatedEyes));
             float yaw=Mathf.Clamp(Mathf.DeltaAngle(seatRotation.eulerAngles.y,view.transform.eulerAngles.y),-35,35);
-            Quaternion lean=seatRotation*Quaternion.Euler(Mathf.Clamp(offset.z*60,-14,18),yaw*.5f,Mathf.Clamp(-offset.x*60,-15,15))*Quaternion.Inverse(seatRotation);
+            Quaternion lean=seatRotation*Quaternion.Euler(Mathf.Clamp(offset.z*85,-14,34),yaw*.5f,Mathf.Clamp(-offset.x*60,-15,15))*Quaternion.Inverse(seatRotation);
             spine.rotation=lean*spine.rotation;
             LeftTarget=Target(left,LeftTracked,leftPosition,leftRotation);RightTarget=Target(right,RightTracked,rightPosition,rightRotation);
-            LeftReachError=Solve(left,LeftTarget,LeftTracked,leftRotation,-1,leftGrip,leftTrigger);
-            RightReachError=Solve(right,RightTarget,RightTracked,rightRotation,1,rightGrip,rightTrigger);
+            LeftReachError=Solve(left,LeftTarget,LeftTracked,leftRotation,-1,leftHold<0?leftGrip:leftHold,leftHold<0?leftTrigger:leftHold);
+            RightReachError=Solve(right,RightTarget,RightTracked,rightRotation,1,rightHold<0?rightGrip:rightHold,rightHold<0?rightTrigger:rightHold);
         }
         Vector3 Target(Arm arm,bool tracked,Vector3 position,Quaternion rotation)=>tracked?trackingOrigin.TransformPoint(position+calibration+rotation*wristOffset):transform.TransformPoint(arm.rest);
         float Solve(Arm a,Vector3 target,bool tracked,Quaternion rotation,float side,float grip,float trigger)
@@ -134,16 +144,19 @@ namespace PsychologyVR
             Vector3 elbow=shoulder+axis*along+perpendicular*Mathf.Sqrt(Mathf.Max(0,u*u-along*along));
             a.upper.rotation=Quaternion.FromToRotation(a.lower.position-shoulder,elbow-shoulder)*a.upper.rotation;
             a.lower.rotation=Quaternion.FromToRotation(a.hand.position-a.lower.position,shoulder+axis*distance-a.lower.position)*a.lower.rotation;
+            // Real arms differ in length: stretch a little so the hand meets the controller.
+            float stretch=tracked?Mathf.Clamp(delta.magnitude/(u+v),1,1.25f):1;
+            if(stretch>1){a.lower.position=shoulder+(a.lower.position-shoulder)*stretch;a.hand.position=shoulder+axis*(u+v)*stretch;}
             Quaternion world=tracked?trackingOrigin.rotation*rotation:transform.rotation;
             a.hand.rotation=Quaternion.LookRotation(world*Vector3.forward,world*Vector3.down)*a.handBasis;
             if(tracked)a.fingers.ApplyController(grip,trigger,Time.deltaTime);else a.fingers.Apply("neutral",0,0,Time.deltaTime);
             return Vector3.Distance(a.hand.position,target);
         }
-        public void SetDiagnosticPose(Vector3 headPosition,Quaternion headRotation,Vector3 l,Quaternion lq,Vector3 r,Quaternion rq,float grip=0,bool tracked=true)
+        public void SetDiagnosticPose(Vector3 headPosition,Quaternion headRotation,Vector3 l,Quaternion lq,Vector3 r,Quaternion rq,float grip=0,bool tracked=true,float trigger=-1)
         {
             DiagnosticInput=true;HeadTracked=true;LeftTracked=RightTracked=tracked;
             view.transform.localPosition=headPosition;view.transform.localRotation=headRotation;
-            leftPosition=l;rightPosition=r;leftRotation=lq;rightRotation=rq;leftGrip=rightGrip=leftTrigger=rightTrigger=grip;
+            leftPosition=l;rightPosition=r;leftRotation=lq;rightRotation=rq;leftGrip=rightGrip=grip;leftTrigger=rightTrigger=trigger<0?grip:trigger;
         }
         void OnEnable(){Application.onBeforeRender+=RefreshHead;}
         void OnDisable(){Application.onBeforeRender-=RefreshHead;}

@@ -67,7 +67,7 @@ namespace PsychologyVR
             desktopSubtitle.text=SubtitlesEnabled&&!MenuOpen?Subtitle:"";
             desktopCaptionBackground.rectTransform.sizeDelta=new Vector2(0,Mathf.Clamp(desktopSubtitle.preferredHeight+24,100,360));
             desktopCaptionBackground.enabled=!string.IsNullOrWhiteSpace(desktopSubtitle.text);
-            desktopStatus.text=MenuOpen?"":recording?"Listening · release Space to send":Status;
+            desktopStatus.text=MenuOpen?"":recording?"Listening · release Space to send":WalkStatus()??Status;
         }
     }
 }

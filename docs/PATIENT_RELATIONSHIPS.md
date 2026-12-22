@@ -14,7 +14,7 @@ Each new adult profile has stable `everyday_life` anchors for food and interests
 
 The text tester displays comfort and openness, with trust/distress under **Show emotional cues**. Each exported assistant turn carries its relationship snapshot. A departure closes the input; the backend also rejects further turns, including attempts to send a new opening to the ended session. Failed or interrupted work does not commit relationship changes. New conversations and explicit reset clear them; ordinary interrupt does not.
 
-In Unity the final withdrawal statement plays through the normal speech/emotion pipeline and further recording/submission is blocked until restart. This is **session withdrawal**, not a new stand-up/walk-to-door animation; the character remains seated. The text tool is the first place to evaluate the behaviour before a later physical departure animation.
+In Unity the final withdrawal statement plays through the normal speech/emotion pipeline and further recording/submission is blocked until restart. The client then stands up and leaves the room; see [Coming in and leaving](#coming-in-and-leaving). The text tool is still the quickest place to evaluate when a client decides to leave.
 
 Implementation: `services/patient_relationship.py`, `Bridge.appraise`/`Bridge.turn`, per-profile `relationship_style`, browser state display and Unity `RelationshipState`. Unit regressions cover gradual rapport, insult escalation, slow repair, terminal sessions, reset, speech failure and interrupted inference. `tools/evaluate_relationships.py` provides opt-in live-model transcript, rapport and contextual-appraisal checks; full transcripts remain ignored in `services/.runtime`.
 
@@ -24,7 +24,22 @@ Nine live contextual-appraisal probes correctly separated direct attacks, a defe
 
 Expanded prompts initially exhausted the 4096-token context during a longer run. The bridge now measures the rendered prompt with llama.cpp's tokenizer, reserves the output budget and removes oldest complete dialogue pairs as needed. Authored identity and persistent relationship state are never removed. Tests cover reservation and failure when even a message without history cannot fit. Prompt duplication and old animation metadata were also reduced. The final elaboration run completed without truncation in about 32 seconds, including appraisal; the added inference has a latency cost.
 
-The Unity player C# assembly compiled successfully against the existing project references (temporary output only). Full player rebuilding was blocked by local Unity licence entitlement errors for both batch and UI Editor starts; the previously built game executable has not been replaced. The text service is updated and running. Physical departure animation remains future work.
+The Unity player C# assembly compiled successfully against the existing project references (temporary output only). Full player rebuilding was blocked by local Unity licence entitlement errors for both batch and UI Editor starts; the previously built game executable has not been replaced. The text service is updated and running. Physical departure was added on 2026-12-22.
+
+## Coming in and leaving
+
+A new conversation starts with an empty chair. The door opens, the client walks in, sits down and only then says the opening words. This takes about 9 to 11 seconds.
+
+When the session ends because of a threat or repeated attacks, the client finishes the last sentence, stands up and walks out, in about 6 seconds. The last emotion decides how: an angry client walks fast, leaning forward with half-closed hands, and slams the door. A frightened or crying client hurries out and does not slam it. Starting again brings the client back in.
+
+Opening the menu stops the client where they are. **Settings → Comfort → Client walks in and out** turns the walking off; the client is then in the chair from the start and stays there when the session ends. Only the four full MetaHuman clients walk.
+
+The walk is calculated while the game runs, not recorded from an actor. Each foot is planted on the floor and the legs, hips, back and arms follow. Code: `ClientWalk.cs`, `RoomDoor.cs`, `ClientOutfit.cs` and `PrototypeSession.Entrance.cs`.
+
+Two built-in checks:
+
+- `--walk-check --character-id <name> --emotion <mood> --exit-emotion <mood> --capture-path <folder>` measures one client coming in and leaving, and saves pictures. It needs no service.
+- `--walk-conversation-check` plays a conversation that ends in a threat, then starts another. It needs a running service that ends the session after the threat.
 
 ## Ivan conversation follow-up
 

@@ -17,6 +17,7 @@ namespace PsychologyVR
         [SerializeField,HideInInspector] bool stabilizeSeatedPelvis;
         Vector3 seatedPelvisAnchor;
         MetaHumanSeatedGestures gestures;
+        internal ClientWalk Walk {get;private set;}
         sealed class RestingHand
         {
             public string side;
@@ -32,6 +33,21 @@ namespace PsychologyVR
         internal bool AutomaticGestures {get=>gestures?.Automatic??true;set{if(gestures!=null)gestures.Automatic=value;}}
         internal bool PlayGesture(string id)=>gestures!=null&&gestures.Play(id);
         internal void StopGesture(bool interrupt)=>gestures?.Stop(interrupt);
+        internal void PlayDirectedGesture(string gesture)
+        {
+            if(gestures==null)return;
+            if(gesture=="wipe_tear")gestures.PlayFirst("face_touch","temple_touch");
+            else if(gesture=="hand_fidget"){if(restingHands.Length>0)fidget=1;else gestures.PlayFirst("neck_touch");}
+        }
+        internal readonly SeatedHeadActing HeadActing=new SeatedHeadActing();
+        // Degrees reached by the EyeLookLeft, Right, Up and Down poses.
+        internal Vector4 EyeRange {get;private set;}=new Vector4(25,25,20,20);
+        internal Vector3 EyeAhead {get;private set;}=Vector3.forward;
+        // Where the recorded body turns the head before any acting is added.
+        internal Vector2 BodyHeadDirection {get;private set;}
+        internal bool PlayingRecordedFace {get;private set;}
+        readonly FacialTakeRhythm takes=new FacialTakeRhythm();
+        Vector3 headForward;float fidget;bool[] quick;
         public Transform Head {get;private set;}
         public int BindingCount=>bones==null?0:bones.Length;
         internal void RestartSeatedIdle()
@@ -50,7 +66,7 @@ namespace PsychologyVR
         Vector3[] neutralP,filteredP;Quaternion[] neutralQ,filteredQ;
         bool[] mouth;
         Transform[] clothTargets,clothSources,faceBaseTargets,faceBaseSources;
-        float clock,idleTime,anxiousFingerTime,anxiousFingerWeight;string previousEmotion="";
+        float idleTime,anxiousFingerTime,anxiousFingerWeight;string previousEmotion="";
         bool initialized;
         PerformanceDriver performance;
         SeatedTrouserDeformation trouserDeformation;
@@ -74,12 +90,15 @@ namespace PsychologyVR
             neutralP=poses["neutral"].positions;neutralQ=poses["neutral"].rotations;
             filteredP=(Vector3[])neutralP.Clone();filteredQ=(Quaternion[])neutralQ.Clone();
             mouth=bones.Select(b=>new[]{"Jaw","Lip","Mouth","Chin","Teeth","Tongue"}.Any(x=>b.name.IndexOf(x,StringComparison.OrdinalIgnoreCase)>=0)).ToArray();
-            RestoreNeutral();
+            RestoreNeutral();MeasureEyes();
             foreach(var part in GetComponentsInChildren<MeshRenderer>())
             {
                 var node=part.transform.name.Contains("_cards_")?part.transform:part.transform.parent;
                 if(node && node.name.Contains("_cards_"))node.SetParent(Head,true);
             }
+            // The exported standing pose is still in place here.
+            if(seated&&seatedIdle)Walk=ClientWalk.Create(transform,bodyObject,bodyBones);
+            if(Application.isPlaying&&Walk!=null)ClientOutfit.Prepare(this);
             if(seated)
             {
                 if(seatedIdle)
@@ -98,13 +117,95 @@ namespace PsychologyVR
                 if(restFingers!=null)
                 {
                     gestures.RelaxSeatedFingers(restFingers);
-                    // Keep these characters in their resting pose during speech.
-                    gestures.Automatic=false;
                 }
                 gestures.ApplySeatedHands();
                 if(restFingers!=null)PrepareRestingHands();
             }
+            if(seated&&seatedIdle)PrepareLap();
+            if(Application.isPlaying)ClientOutfit.PrepareHead(this);
             initialized=true;
+        }
+        // The lap surface under each hand, learned from this person's own resting pose.
+        sealed class Lap {public Transform thigh,knee,upper,lower,hand;public Transform[] tips;public Vector3 normal;public float height;}
+        Lap[] laps=Array.Empty<Lap>();
+        void PrepareLap()
+        {
+            var list=new List<Lap>();
+            foreach(string side in new[]{"l","r"})
+            {
+                if(!bodyBones.ContainsKey("thigh_"+side))return;
+                var lap=new Lap{thigh=bodyBones["thigh_"+side],knee=bodyBones["calf_"+side],upper=bodyBones["upperarm_"+side],lower=bodyBones["lowerarm_"+side],hand=bodyBones["hand_"+side],
+                    tips=new[]{"index","middle","ring","pinky"}.Select(f=>bodyBones[f+"_03_"+side]).ToArray()};
+                var along=(lap.knee.position-lap.thigh.position).normalized;
+                lap.normal=lap.thigh.InverseTransformDirection(Vector3.ProjectOnPlane(transform.up,along).normalized);
+                lap.height=lap.tips.Min(t=>Height(lap,t.position));list.Add(lap);
+            }
+            laps=list.ToArray();
+        }
+        static float Height(Lap lap,Vector3 p)=>Vector3.Dot(p-lap.thigh.position,lap.thigh.TransformDirection(lap.normal));
+        // How far the lowest fingertip is below the lap, fading out beside the leg and past the knee.
+        static float Depth(Lap lap)
+        {
+            float depth=0;var normal=lap.thigh.TransformDirection(lap.normal);var axis=lap.knee.position-lap.thigh.position;
+            foreach(var tip in lap.tips)
+            {
+                var offset=Vector3.ProjectOnPlane(tip.position-lap.thigh.position,normal);float along=Vector3.Dot(offset,axis.normalized);
+                float side=Vector3.ProjectOnPlane(offset,axis.normalized).magnitude;
+                float over=Mathf.InverseLerp(.17f,.11f,side)*Mathf.InverseLerp(axis.magnitude+.05f,axis.magnitude-.03f,along);
+                depth=Mathf.Max(depth,(lap.height-Height(lap,tip.position))*over);
+            }
+            return depth;
+        }
+        internal float LapDepth=>laps.Length==0?0:laps.Max(Depth);
+        void KeepHandsAboveLap()
+        {
+            foreach(var lap in laps)
+            {
+                float depth=Depth(lap);if(depth<.0005f)continue;
+                var rotation=lap.hand.rotation;var shoulder=lap.upper.position;var elbow=lap.lower.position;
+                var target=lap.hand.position+lap.thigh.TransformDirection(lap.normal)*depth;
+                float a=Vector3.Distance(shoulder,elbow),b=Vector3.Distance(elbow,lap.hand.position);
+                var direction=(target-shoulder).normalized;float distance=Mathf.Clamp(Vector3.Distance(target,shoulder),Mathf.Abs(a-b)+.001f,a+b-.001f);
+                float along=(a*a-b*b+distance*distance)/(2*distance);
+                var desired=shoulder+direction*along+Vector3.ProjectOnPlane(elbow-shoulder,direction).normalized*Mathf.Sqrt(Mathf.Max(0,a*a-along*along));
+                lap.upper.rotation=Quaternion.FromToRotation(elbow-shoulder,desired-shoulder)*lap.upper.rotation;
+                lap.lower.rotation=Quaternion.FromToRotation(lap.hand.position-lap.lower.position,target-lap.lower.position)*lap.lower.rotation;
+                lap.hand.rotation=rotation;
+            }
+        }
+        void MeasureEyes()
+        {
+            headForward=Head.InverseTransformDirection(transform.forward);// replaced below when the eyes are available
+            // Lids and eyes need to keep up with blinks and glances; slower filtering hides them.
+            quick=new bool[bones.Length];
+            foreach(string name in new[]{"BlinkLeft","BlinkRight","EyeLookLeft","EyeLookRight","EyeLookUp","EyeLookDown"})
+            {
+                if(!poses.TryGetValue(name,out var pose))continue;
+                for(int i=0;i<bones.Length;i++)
+                    if((pose.positions[i]-neutralP[i]).sqrMagnitude>1e-8f||Quaternion.Angle(neutralQ[i],pose.rotations[i])>.05f)quick[i]=true;
+            }
+            int eye=Array.FindIndex(bones,b=>b.name=="FACIAL_L_Eye"),other=Array.FindIndex(bones,b=>b.name=="FACIAL_R_Eye");
+            if(eye<0||other<0||!poses.ContainsKey("EyeLookDown")||!poses.ContainsKey("EyeLookRight"))return;
+            // The head may still be in its export pose here, so "forward" comes from the eyes:
+            // it is square to the axes they turn around, on the face's side of the head.
+            Vector3 Axis(string name){(poses[name].rotations[eye]*Quaternion.Inverse(neutralQ[eye])).ToAngleAxis(out _,out var axis);return bones[eye].parent.TransformDirection(axis);}
+            var right=(bones[other].position-bones[eye].position).normalized;
+            var up=Vector3.ProjectOnPlane(Axis("EyeLookRight"),right).normalized;var forward=Vector3.Cross(right,up);
+            var toEyes=Vector3.ProjectOnPlane((bones[eye].position+bones[other].position)*.5f-Head.position,up);
+            if(Vector3.Dot(forward,toEyes)<0){forward=-forward;up=-up;}
+            headForward=Head.InverseTransformDirection(forward);
+            EyeAhead=bones[eye].InverseTransformDirection(forward);
+            float Reach(string name,Vector3 toward,float fallback)
+            {
+                if(!poses.TryGetValue(name,out var pose))return fallback;
+                bones[eye].localRotation=pose.rotations[eye];
+                float degrees=Mathf.Asin(Mathf.Clamp(Vector3.Dot(bones[eye].TransformDirection(EyeAhead),toward),-1,1))*Mathf.Rad2Deg;
+                bones[eye].localRotation=neutralQ[eye];
+                if(degrees<3)Debug.LogWarning("Eye pose "+name+" turns "+degrees+" degrees.",this);
+                return degrees>3?degrees:fallback;
+            }
+            EyeRange=new Vector4(Reach("EyeLookLeft",-right,25),Reach("EyeLookRight",right,25),Reach("EyeLookUp",up,20),Reach("EyeLookDown",-up,20));
+            Debug.Log("EYE_RANGE "+name+" left/right/up/down="+EyeRange);
         }
         void Awake(){Initialize();}
         void RestoreNeutral(){for(int i=0;i<bones.Length;i++){bones[i].localPosition=neutralP[i];bones[i].localRotation=neutralQ[i];}}
@@ -221,7 +322,8 @@ namespace PsychologyVR
         void ApplyAnxiousFingers(string emotion,float intensity,float dt)
         {
             if(restingHands.Length==0)return;
-            float wanted=emotion=="anxious"&&(!performance||!performance.TransientsSuppressed)?Mathf.Clamp01(intensity):0;
+            fidget=Mathf.MoveTowards(fidget,0,dt/4);
+            float wanted=!performance||!performance.TransientsSuppressed?Mathf.Max(emotion=="anxious"?Mathf.Clamp01(intensity):0,Mathf.Clamp01(fidget*2)):0;
             anxiousFingerWeight=Mathf.MoveTowards(anxiousFingerWeight,wanted,dt/1.5f);
             if(anxiousFingerWeight<=0)return;
             anxiousFingerTime+=dt;
@@ -270,25 +372,24 @@ namespace PsychologyVR
                 CorrectSeatedPelvis();
                 CorrectSeatedFeet();
                 gestures?.ApplySeatedHands();
-                if(gestures==null||gestures.Active=="")
-                {
-                    CorrectRestingHands();
-                    ApplyAnxiousFingers(emotion,intensity,Time.deltaTime);
-                }
+                // Gestures blend out of and back into this same resting pose.
+                CorrectRestingHands();
+                if(gestures==null||gestures.Active=="")ApplyAnxiousFingers(emotion,intensity,Time.deltaTime);
             }
             gestures?.Apply(emotion,intensity,speaking,Time.deltaTime);
-            if(emotion!=previousEmotion){clock=0;previousEmotion=emotion;}else clock+=Time.deltaTime;
+            if(gestures!=null&&gestures.Active!="")KeepHandsAboveLap();
+            Walk?.Apply(Time.deltaTime);
+            if(emotion!=previousEmotion){takes.Restart();previousEmotion=emotion;}
             RestoreNeutral();
             AnimationClip clip=emotion=="angry"?library.angry:emotion=="crying"?library.crying:(emotion=="afraid"||emotion=="panicked")?library.afraid:null;
-            float recorded=clip?intensity:0;
+            float recorded=0;
             if(clip)
             {
-                float duration=Mathf.Max(.1f,clip.length),time=Mathf.Repeat(clock,duration);
-                // Return to neutral at the seam instead of snapping back to the first frame.
-                recorded*=Mathf.SmoothStep(0,1,Mathf.Min(time/.35f,(duration-time)/.45f));
-                clip.SampleAnimation(faceObject,time);
+                recorded=intensity*takes.Tick(clip.length,speaking,Time.deltaTime,out float time);
+                if(recorded>0)clip.SampleAnimation(faceObject,time);
             }
-            float rate=1-Mathf.Exp(-Time.deltaTime*(speaking?20:7/Mathf.Max(.3f,transition)));
+            PlayingRecordedFace=recorded>.01f;
+            float slow=1-Mathf.Exp(-Time.deltaTime*(speaking?20:7/Mathf.Max(.3f,transition))),fast=1-Mathf.Exp(-Time.deltaTime*45);
             for(int i=0;i<bones.Length;i++)
             {
                 var b=bones[i];bool speechMouth=speaking&&mouth[i];
@@ -311,10 +412,13 @@ namespace PsychologyVR
                     p+=(pose.positions[i]-neutralP[i])*w;
                     q=q*Quaternion.Slerp(Quaternion.identity,Quaternion.Inverse(neutralQ[i])*pose.rotations[i],w);
                 }
+                float rate=quick[i]?fast:slow;
                 filteredP[i]=Vector3.Lerp(filteredP[i],p,rate);filteredQ[i]=Quaternion.Slerp(filteredQ[i],q,rate);
                 b.localPosition=filteredP[i];b.localRotation=filteredQ[i];
             }
             SyncBase();
+            bool actHead=seated&&seatedIdle&&bodyBones.ContainsKey("head");
+            if(actHead)BodyHeadDirection=FacialPerformance.Direction(transform.InverseTransformDirection(bodyBones["head"].rotation*headForward));
             foreach(string n in new[]{"neck_01","neck_02","head"})if(bodyBones.TryGetValue(n,out var b)&&faceBones.TryGetValue(n,out var f))
             {
                 // Captured facial neck/head acting is a delta over the recorded
@@ -324,6 +428,9 @@ namespace PsychologyVR
                     int i=Array.IndexOf(bones,f);
                     float headActing=1-(gestures?.HeadContactWeight??0);
                     f.rotation=b.rotation*Quaternion.Slerp(Quaternion.identity,Quaternion.Inverse(neutralQ[i])*filteredQ[i],headActing);
+                    // Spread the turn along the neck, in the actor's frame.
+                    var turn=HeadActing.Head*(headActing*(n=="head"?.5f:.25f));
+                    f.rotation=transform.rotation*Quaternion.Euler(turn)*Quaternion.Inverse(transform.rotation)*f.rotation;
                 }
                 b.rotation=f.rotation;
             }

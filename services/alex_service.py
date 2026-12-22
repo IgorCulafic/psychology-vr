@@ -25,6 +25,7 @@ from conversation_prompt import character_prompt, conversation_guidance
 from conversation_memory import remember, select as select_memories, memory_prompt, MAX_TURNS
 from session_log import SessionLog, SessionLogError, normalize_student_name
 from session_export import export_session
+from session_notes import add_note, remove_note, save_page
 from streaming_turns import StreamingTurns, sentence_segments
 from performance_contract import refine_delivery
 from voice_cast import VoiceCast
@@ -820,6 +821,12 @@ def make_handler(bridge):
                     value = bridge.new_session(body.get('scenario_id'), body.get('replace_session_id'), body.get('student_name', ''))
                 elif self.path == '/session/export':
                     value = export_session(ROOT,bridge,body['session_id'])
+                elif self.path == '/session/note':
+                    value = add_note(bridge, body['session_id'], body.get('text'), body.get('source', 'typed'), body.get('elapsed_seconds', 0))
+                elif self.path == '/session/note/remove':
+                    value = remove_note(bridge, body['session_id'], body.get('note_id'))
+                elif self.path == '/session/note/page':
+                    value = save_page(bridge, body['session_id'], body.get('page'), body.get('png_base64'))
                 elif self.path == '/turn':
                     value = bridge.turn(body['session_id'], body.get('text', ''), body.get('opening') is True)
                 elif self.path == '/turn/start':

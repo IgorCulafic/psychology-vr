@@ -22,6 +22,7 @@ namespace PsychologyVR
         float windowIntensity;
         LightType windowType;
         LightShadows windowShadows;
+        RoomDressing dressing;float sunIntensity;Color sunColour;Quaternion sunRotation;
 
         public void Initialize()
         {
@@ -31,6 +32,8 @@ namespace PsychologyVR
             RenderSettings.ambientGroundColor=new Color(.28f,.25f,.21f);
             RenderSettings.reflectionIntensity=.55f;
             ambientSky=RenderSettings.ambientSkyColor;ambientEquator=RenderSettings.ambientEquatorColor;ambientGround=RenderSettings.ambientGroundColor;
+            dressing=GetComponent<RoomDressing>();
+            if(dressing&&dressing.Sun){sunIntensity=dressing.Sun.intensity;sunColour=dressing.Sun.color;sunRotation=dressing.Sun.transform.localRotation;}
             var library=Resources.Load<RoomSurfaceLibrary>("Visuals/RoomSurfaces");
             if(library)foreach(var entry in library.entries)if(entry.original&&entry.enhanced)replacements[entry.original]=entry.enhanced;
             foreach(var renderer in GetComponentsInChildren<Renderer>())
@@ -68,6 +71,7 @@ namespace PsychologyVR
             {
                 var materials=(Material[])pair.Value.Clone();
                 if(enhanced)for(int i=0;i<materials.Length;i++)if(materials[i]&&replacements.TryGetValue(materials[i],out var replacement))materials[i]=replacement;
+                if(enhanced&&dressing)for(int i=0;i<materials.Length;i++)materials[i]=dressing.SurfaceFor(pair.Key,pair.Value[i])??materials[i];
                 pair.Key.sharedMaterials=materials;
             }
             RenderSettings.ambientSkyColor=enhanced?new Color(.59f,.63f,.66f):ambientSky;
@@ -76,24 +80,34 @@ namespace PsychologyVR
             if(WindowLight)
             {
                 WindowLight.type=enhanced?LightType.Spot:windowType;
-                WindowLight.intensity=enhanced?5.0f:windowIntensity;
+                WindowLight.intensity=enhanced?(dressing?9f:5f):windowIntensity;
                 WindowLight.shadows=enhanced?LightShadows.Soft:windowShadows;
                 WindowLight.spotAngle=120;WindowLight.innerSpotAngle=85;
                 WindowLight.shadowBias=.035f;WindowLight.shadowNormalBias=.12f;WindowLight.shadowCustomResolution=1024;
                 if(enhanced)WindowLight.transform.LookAt(transform.TransformPoint(new Vector3(0,.85f,.6f)));
                 else WindowLight.transform.localRotation=windowRotation;
             }
+            if(dressing)
+            {
+                dressing.SetActive(enhanced);
+                if(dressing.Sun)
+                {
+                    // Late-morning sun reaches the floor and the side of the room through the open curtains.
+                    dressing.Sun.intensity=enhanced?3.2f:sunIntensity;dressing.Sun.color=enhanced?new Color(1,.90f,.74f):sunColour;
+                    dressing.Sun.transform.localRotation=enhanced?Quaternion.Euler(36,-118,0):sunRotation;
+                }
+            }
             GetComponent<BakedRoomLighting>()?.SetRoomDetail(enhanced);
-            if(windowBounce)windowBounce.enabled=enhanced&&!(GetComponent<BakedRoomLighting>()?.Active??false);
-            if(ceiling)ceiling.intensity=ceilingIntensity;
-            if(front)front.intensity=enhanced?.85f:frontIntensity;
+            if(windowBounce)windowBounce.enabled=enhanced&&(dressing||!(GetComponent<BakedRoomLighting>()?.Active??false));
+            if(ceiling)ceiling.intensity=enhanced&&dressing?1.7f:ceilingIntensity;
+            if(front)front.intensity=enhanced?(dressing?1.5f:.85f):frontIntensity;
             reflectionPending=true;reflectionFailed=false;
             if(save){PlayerPrefs.SetInt("EnhancedRoomRendering",enhanced?1:0);PlayerPrefs.Save();}
         }
 
         public void RefreshIndirectState()
         {
-            if(windowBounce)windowBounce.enabled=Enhanced&&!(GetComponent<BakedRoomLighting>()?.Active??false);
+            if(windowBounce)windowBounce.enabled=Enhanced&&(dressing||!(GetComponent<BakedRoomLighting>()?.Active??false));
             reflectionPending=true;reflectionFailed=false;
         }
 

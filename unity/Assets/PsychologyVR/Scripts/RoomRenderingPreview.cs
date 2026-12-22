@@ -43,7 +43,7 @@ namespace PsychologyVR
             yield return new WaitForEndOfFrame();capture(view,Path.Combine(folder,"after-crying.png"));
             var face=UnityEngine.Object.FindFirstObjectByType<FacialPerformance>();
             bool tears=face&&face.Tears&&face.Tears.Visible&&face.Tears.Wetness>.5f;passed &= tears;
-            session.SetMenuOpen(true);menu.Render(ConsultationMenu.Page.Visuals);
+            session.SetMenuOpen(true);menu.Render(ConsultationMenu.Page.Rendering);
             yield return new WaitForEndOfFrame();capture(view,Path.Combine(folder,"room-detail-menu.png"));
             bool toggle=false;foreach(var button in menu.GetComponentsInChildren<Button>())
                 if(button.GetComponentInChildren<Text>()?.text.StartsWith("Room detail:")==true){toggle=true;break;}

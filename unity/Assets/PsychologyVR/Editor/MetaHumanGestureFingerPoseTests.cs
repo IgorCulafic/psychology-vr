@@ -14,7 +14,7 @@ namespace PsychologyVR.Editor
         [TestCase("alex")]
         [TestCase("nikola")]
         [TestCase("stefan")]
-        public void SeatedCharactersKeepTheirRestingFingersWhileSpeakingWithoutGestures(string character)
+        public void SeatedCharactersGestureWhileSpeakingAndReturnToTheirRestingFingers(string character)
         {
             string path="Assets/PsychologyVR/Art/MetaHumans/"+character+"/Character.prefab";
             var actor=PrefabUtility.LoadPrefabContents(path);
@@ -29,11 +29,22 @@ namespace PsychologyVR.Editor
                 var finger=bones["index_01_l"];
                 var restingRotation=finger.localRotation;
                 var apply=type.GetMethod("Apply");
-                for(int i=0;i<600;i++)apply.Invoke(scheduler,new object[]{"neutral",0f,true,.1f});
-                Assert.That(type.GetProperty("Active").GetValue(scheduler),Is.EqualTo(""));
+                var active=type.GetProperty("Active");int gestures=0,movingFrames=0;string last="";
+                // One minute of speech: several gestures, with real rests between them.
+                for(int i=0;i<600;i++)
+                {
+                    type.GetMethod("ApplySeatedHands").Invoke(scheduler,null);
+                    apply.Invoke(scheduler,new object[]{"neutral",0f,true,.1f});
+                    string id=(string)active.GetValue(scheduler);
+                    if(id!=""){movingFrames++;if(id!=last)gestures++;Assert.That(id,Does.StartWith("speech_"));}
+                    last=id;
+                }
+                Assert.That(gestures,Is.InRange(3,14));
+                Assert.That(movingFrames,Is.InRange(60,480));
+                type.GetMethod("Stop").Invoke(scheduler,new object[]{true});
+                for(int i=0;i<20;i++){type.GetMethod("ApplySeatedHands").Invoke(scheduler,null);apply.Invoke(scheduler,new object[]{"neutral",0f,false,.1f});}
+                Assert.That(active.GetValue(scheduler),Is.EqualTo(""));
                 Assert.That(Quaternion.Angle(finger.localRotation,restingRotation),Is.LessThan(.1f));
-                Assert.That((bool)type.GetMethod("Play").Invoke(scheduler,new object[]{"hand_fidget"}),Is.False);
-                Assert.That((bool)type.GetMethod("Play").Invoke(scheduler,new object[]{"speech_explain_left"}),Is.False);
             }
             finally {PrefabUtility.UnloadPrefabContents(actor);}
         }

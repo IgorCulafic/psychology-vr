@@ -16,7 +16,8 @@ namespace PsychologyVR.Editor
             if(!assetPath.Contains("/Art/Environment/Models/")) return;
             var importer=(ModelImporter)assetImporter;
             importer.importAnimation=false; importer.materialImportMode=ModelImporterMaterialImportMode.ImportStandard;
-            importer.importCameras=false; importer.importLights=false; importer.isReadable=false;
+            importer.importCameras=false; importer.importLights=false; // The game cuts the doorway out of the wall mesh when it loads.
+            importer.isReadable=assetPath.EndsWith("consultation_architecture.fbx");
             importer.generateSecondaryUV=true;
         }
         void OnPreprocessTexture()

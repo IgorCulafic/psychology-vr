@@ -5,6 +5,8 @@ import tempfile
 import uuid
 import zipfile
 
+from session_notes import page_paths
+
 
 def export_session(root,bridge,session_id):
     root=Path(root)
@@ -15,7 +17,7 @@ def export_session(root,bridge,session_id):
         journal=session.journal
         if journal is None:raise ValueError('This session has no saved log')
         with journal.lock:
-            paths=(journal.path,journal.path.with_suffix('.txt'))
+            paths=(journal.path,journal.path.with_suffix('.txt'),*page_paths(journal))
             entries=[(path.name,path.read_bytes()) for path in paths]
             stem=journal.path.stem if session.student_name else 'student-'+journal.path.stem
             stem=stem.encode('utf-16-le')[:192].decode('utf-16-le',errors='ignore').rstrip('-_')

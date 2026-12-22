@@ -47,7 +47,7 @@ namespace PsychologyVR
             yield return null;
             bool clicked=false;
             foreach(var button in menu.GetComponentsInChildren<Button>())
-                if(button.GetComponentInChildren<Text>()?.text=="Visual style"){button.onClick.Invoke();clicked=true;break;}
+                if(button.GetComponentInChildren<Text>()?.text=="Look"){button.onClick.Invoke();clicked=true;break;}
             yield return new WaitForEndOfFrame();
             passed &= clicked&&menu.CurrentPage==ConsultationMenu.Page.Visuals;
             capture(view,Path.Combine(folder,"visual-settings.png"));

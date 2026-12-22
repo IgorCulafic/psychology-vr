@@ -58,12 +58,17 @@ Logs stay on this computer and `logs/sessions/` is excluded from Git. No automat
 upload is implemented. Browser **Export transcript** includes `student_name` in
 the downloaded JSON and the student name in its filename. The separate resource
 and timing diagnostics export continues to exclude names and conversation text.
-In the Unity game's **Session** menu, **Export session log** saves a named ZIP in
+In the Unity game's **Session** menu, **Save session log** saves a named ZIP in
 `logs/exports/`. It contains the current session's readable TXT and structured
 JSONL log, including the full student name. The export is a consistent snapshot;
 it does not end or reset the conversation. Exporting again creates a new ZIP.
 An unwritable log directory or full disk causes a visible request error rather
 than allowing the conversation to continue silently without saving.
+
+Private student notes are saved in the same log as `student_note` entries, with the
+time in the conversation. Handwritten clipboard pages are saved beside it as
+`<log>-notes-page-NN.png` and included in the ZIP. Removing a note hides it in the
+game, and the log records the removal. Notes are never sent to the dialogue model.
 
 ## Configuration and activation
 

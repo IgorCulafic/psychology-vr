@@ -143,6 +143,8 @@ Controls:
 - **Hide descriptions:** student view hides backstories, teaching focus and revealing situation titles, including the Session heading. Show descriptions restores them; this preference persists.
 - **Desktop:** type and Send in the Session menu, or return to the room and hold Space to record; release to transcribe/send. Right mouse drag looks around when the menu is closed.
 - **Quest:** hold right **A** to record and release to send. **Left X** recenters. Grip and trigger animate the player's fingers; headset and controller poses drive the torso and arms. Select the intended microphone in Settings; headset routing requires an on-device test.
+- **Objects and notes:** close the hand (grip) to pick up desk objects; on desktop, hold the left mouse button. Write on the clipboard with the pen, or hold **left Y** (desktop **B**) to dictate a private note. **N** brings the clipboard closer on desktop. See `docs/NOTES_AND_OBJECTS.md`.
+- **Clients walk in and out:** a client comes through the door on your left, sits down and then speaks. After a threat or repeated attacks they get up and leave. See `docs/PATIENT_RELATIONSHIPS.md`.
 - **Session → Stop reply:** interrupt playback and invalidate pending responses. **Begin/Restart conversation** starts fresh.
 - **Settings:** speech volume, subtitles, microphone, recenter, reconnect and Quit. Volume, subtitles and microphone preferences persist.
 - **Settings → Character preview:** test face/body emotions independently of the model.

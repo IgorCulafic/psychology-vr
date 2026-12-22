@@ -28,7 +28,7 @@ namespace PsychologyVR
             {
                 launchStudentName=name;
                 menu.Render(ConsultationMenu.Page.Characters);
-                Status="Student changed to "+name+". Choose a character to begin.";
+                Status="Student changed to "+name+". Choose a client to begin.";
             },()=>menu.Render(previousPage),"");
             SetMenuOpen(true);
         }
@@ -81,7 +81,7 @@ namespace PsychologyVR
             get
             {
                 var args=Environment.GetCommandLineArgs();
-                if(Array.Exists(args,value=>value=="--smoke-test"||value=="--streaming-check"||value=="--headset-free-stress"||value=="--performance-replay"))return "Automated check";
+                if(Array.Exists(args,value=>value=="--smoke-test"||value=="--streaming-check"||value=="--headset-free-stress"||value=="--performance-replay"||value=="--interaction-check"||value=="--menu-preview"))return "Automated check";
                 return IsSpeechAudition?"Voice audition":null;
             }
         }
@@ -100,7 +100,7 @@ namespace PsychologyVR
             {
                 launchStudentName=name;
                 menu.Render(ConsultationMenu.Page.Characters);
-                Status="Choose a character to begin.";
+                Status="Choose a client to begin.";
             },()=>menu.Render(ConsultationMenu.Page.Characters),"");
             SetMenuOpen(true);
         }
@@ -277,11 +277,11 @@ namespace PsychologyVR
 
         void RenderStudentName()
         {
-            Hover(null);conditions.Clear();studentKeys.Clear();status=transcript=volumeLabel=micLabel=null;message=null;
+            Hover(null);conditions.Clear();studentKeys.Clear();status=transcript=volumeLabel=micLabel=noteStatus=null;message=null;
             if(content){content.gameObject.SetActive(false);Destroy(content.gameObject);}
-            content=Rect("Student name prompt",canvas.transform,0,0,960,760);content.gameObject.AddComponent<Image>().color=Panel;
+            content=Rect("Student name prompt",canvas.transform,(Wide-960)*.5f,0,960,760);Surface(content,Panel);
             TextAt("START CONVERSATION",32,24,896,36,28,Ink,FontStyle.Bold);
-            var patient=TextAt(string.IsNullOrEmpty(studentPatient)?"Choose a character next":"With "+studentPatient,34,68,890,28,20,Accent);patient.supportRichText=false;
+            var patient=TextAt(string.IsNullOrEmpty(studentPatient)?"Choose a client next":"With "+studentPatient,34,68,890,28,20,Accent);patient.supportRichText=false;
             TextAt("Enter the student's name. It will be included in saved and downloaded conversation logs.",34,110,890,60,20,Muted);
             studentNameInput=InputAt(32,186,896,66,studentNameDraft);
             studentNameInput.gameObject.name="Student name";

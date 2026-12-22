@@ -21,7 +21,8 @@ namespace PsychologyVR
         Binding active;
         string previous="";
         float time,weight,release=-1,releaseWeight;
-        float idleWait=16,speechWait,headWait=35,cooldown;
+        float idleWait=16,speechWait,headWait=35,cooldown,speed=1,strength=1;
+        readonly Queue<string> recent=new Queue<string>();
         bool wasSpeaking;
         public bool Automatic=true;
         public string Active=>active==null?"":active.gesture.id;
@@ -82,11 +83,21 @@ namespace PsychologyVR
             foreach(var binding in bindings)if(binding.gesture.id==id){Start(binding);return true;}
             return false;
         }
+        // A gesture the dialogue asked for. Automatic gestures give way to it.
+        public bool PlayFirst(params string[] ids)
+        {
+            foreach(string id in ids)if(Play(id))return true;
+            return false;
+        }
         void Start(Binding binding)
         {
             active=binding;previous=binding.gesture.id;time=weight=0;release=-1;
-            idleWait=Random.Range(16f,28f);cooldown=7;
-            if(binding.gesture.headContact)headWait=Random.Range(55f,85f);
+            speed=strength=1;var timing=MovementRhythm.Current;
+            // The rest is counted from the end of the movement, so long gestures never run together.
+            idleWait=binding.gesture.clip.length+MovementRhythm.Pick(timing.quietGap);
+            cooldown=binding.gesture.clip.length+MovementRhythm.Pick(timing.speechGap);
+            if(binding.gesture.headContact)headWait=MovementRhythm.Pick(timing.touchGap);
+            recent.Enqueue(previous);while(recent.Count>3)recent.Dequeue();
         }
         public void Stop(bool interrupt)
         {
@@ -100,18 +111,23 @@ namespace PsychologyVR
             {
                 var g=binding.gesture;
                 if(g.kind!=kind||(g.headContact&&headWait>0))continue;
-                if(g.id==previous){repeat=binding;continue;}
+                if(recent.Contains(g.id)){if(g.id!=previous||repeat==null)repeat=binding;continue;}
                 if(Random.Range(0,++count)==0)choice=binding;
             }
             if(choice==null)choice=repeat;
             if(choice==null)return false;
-            Start(choice);return true;
+            Start(choice);
+            // Small differences stop a familiar gesture from looking like a replay.
+            speed=Random.Range(.92f,1.1f);strength=Random.Range(.82f,1f);
+            return true;
         }
         public void Apply(string emotion,float intensity,bool speaking,float dt)
         {
             headWait-=dt;cooldown-=dt;
-            bool strong=(emotion=="crying"||emotion=="panicked"||emotion=="angry"||emotion=="numb")&&intensity>.6f;
-            if(speaking&&!wasSpeaking)speechWait=promptSpeechGestures?Random.Range(.35f,.7f):Random.value<.6f?Random.Range(.65f,1.3f):9;
+            // Anger still uses the hands while speaking; collapse, panic and numbness do not.
+            bool strong=(emotion=="crying"||emotion=="panicked"||emotion=="numb"||emotion=="angry"&&!speaking)&&intensity>.6f;
+            var timing=MovementRhythm.Current;
+            if(speaking&&!wasSpeaking)speechWait=promptSpeechGestures?Random.Range(.35f,.7f):Random.value<timing.openingChance?MovementRhythm.Pick(timing.opening):MovementRhythm.Pick(timing.speechGap);
             if(!speaking&&wasSpeaking)Stop(false);
             wasSpeaking=speaking;
             if(Automatic&&active==null&&!strong)
@@ -120,7 +136,7 @@ namespace PsychologyVR
                 {
                     speechWait-=dt;
                     if(speechWait<=0&&cooldown<=0)
-                    {Choose(MetaHumanGestureLibrary.Kind.Speech);speechWait=Random.Range(10f,17f);}
+                    {Choose(MetaHumanGestureLibrary.Kind.Speech);speechWait=.5f;}
                 }
                 else
                 {
@@ -130,12 +146,12 @@ namespace PsychologyVR
                         var kind=emotion=="anxious"||emotion=="afraid"?MetaHumanGestureLibrary.Kind.Tension:
                             emotion=="sad"?MetaHumanGestureLibrary.Kind.Thoughtful:MetaHumanGestureLibrary.Kind.Idle;
                         if(!Choose(kind))Choose(MetaHumanGestureLibrary.Kind.Idle);
-                        idleWait=Random.Range(16f,28f);
+                        if(active==null)idleWait=MovementRhythm.Pick(timing.quietGap);
                     }
                 }
             }
             if(active==null)return;
-            time+=dt;
+            time+=dt*speed;
             var clip=active.gesture.clip;
             bool large=active.gesture.headContact||active.gesture.id=="fold_arms";
             weight=Mathf.SmoothStep(0,1,time/(large?1f:.8f))*Mathf.SmoothStep(0,1,(clip.length-time)/(large?.95f:.8f));
@@ -151,7 +167,7 @@ namespace PsychologyVR
             {
                 var target=active.bones[i];var q=target.localRotation;
                 if(active.gesture.additive&&!active.absolute[i])q=active.idle[i]*q;
-                target.localRotation=Quaternion.Slerp(active.idle[i],q,weight);
+                target.localRotation=Quaternion.Slerp(active.idle[i],q,weight*strength);
             }
         }
     }

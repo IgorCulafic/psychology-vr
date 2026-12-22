@@ -32,6 +32,12 @@ namespace PsychologyVR
         public float MaxHingeError {get;private set;}
         public float MaxForearmRoll {get;private set;}
         public float MaxWristTwist {get;private set;}
+        // Set by the session: the student is talking, or a reply is being prepared.
+        public bool Listening {get;set;}
+        public bool Thinking {get;set;}
+        internal string DirectedGaze=>directedGaze;
+        internal float GestureTime=>Time.time-gestureStarted;
+        internal float GestureDuration=>Gesture=="none"?0:gestureDuration;
         public Transform LeftWrist=>left.hand;
         public Transform RightWrist=>right.hand;
         public BodyContactConstraints BodyContacts {get;private set;}
@@ -84,9 +90,9 @@ namespace PsychologyVR
             float gap=Time.time-lastDirectedGestureAt;
             if(gap<3 || (gesture==lastDirectedGesture && gap<10))return;
             if((Emotion=="crying"||Emotion=="panicked"||Emotion=="numb") && Intensity>.65f)return;
-            if(metaRig&&metaRig.seated&&metaRig.gestureLibrary&&gesture=="hand_fidget")return;
             Gesture=gesture;lastDirectedGesture=gesture;lastDirectedGestureAt=gestureStarted=Time.time;
             gestureDuration=Mathf.Clamp(duration>0?duration:2.5f,.3f,4);
+            if(metaRig)metaRig.PlayDirectedGesture(gesture);
         }
         public void StopGesture(bool interrupt=false){Gesture="none";if(metaRig)metaRig.StopGesture(interrupt);if(interrupt){TransientsSuppressed=true;directedGaze="automatic";}}
         void Restore(){foreach(var p in poses){p.bone.localRotation=p.rotation;p.bone.localPosition=p.position;}}
@@ -97,6 +103,8 @@ namespace PsychologyVR
         {
             if(performancePaused)return;
             Intensity=Mathf.MoveTowards(Intensity,targetIntensity,Time.deltaTime/TransitionSeconds);
+            // MetaHumans have their own body, head and gaze layers in MetaHumanJointRig.
+            if(metaRig){if(Gesture!="none"&&Time.time-gestureStarted>=gestureDuration)Gesture="none";return;}
             if(!head || !left.hand || !right.hand)return;
             if(!initialized)
             {

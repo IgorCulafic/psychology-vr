@@ -61,6 +61,13 @@ def readable(record):
         return header+f"\nSpeech segment {record['index']+1} prepared at {record['ready_ms']} ms (not yet confirmed played).\n{segment['text']}\n"
     if record['event']=='playback_finished':
         return header+f"\nPlayback: {record['reason']}; {record['completed_count']} complete speech segments.\nConfirmed played: {record['confirmed_text']}\nUnfinished segment playback: {record['partial_seconds']:.2f}s; its exact words are not inferred.\n"
+    if record['event']=='student_note':
+        minutes,seconds=divmod(int(record['elapsed_seconds']),60)
+        return header+f"\nStudent's private note ({record['source']}, {minutes}:{seconds:02d}): {record['text']}\n"
+    if record['event']=='student_note_removed':
+        return header+f"\nStudent removed note {record['note_id'][:8]}.\n"
+    if record['event']=='student_note_page':
+        return header+f"\nHandwritten note page {record['page']}: {record['filename']}\n"
     return header+'\n'+json.dumps({k:v for k,v in record.items() if k not in ('schema_version','timestamp','archive_id','session_id','event')},ensure_ascii=False)+'\n'
 
 
