@@ -52,6 +52,9 @@ if (-not $Scripted) {
         $taskProcess = Start-Process -FilePath $taskServer -ArgumentList $taskArguments -WorkingDirectory $taskRoot -WindowStyle Hidden -PassThru `
             -RedirectStandardOutput (Join-Path $taskRuntime 'model.out.log') -RedirectStandardError (Join-Path $taskRuntime 'model.err.log')
         @{Id=$taskProcess.Id; Path=$taskServer; StartTicks=$taskProcess.StartTime.ToUniversalTime().Ticks; ModelPath=$taskModel; GpuLayers=$taskGpuLayers; Arguments=$taskArgumentKey} | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $taskRuntime 'model-process.json')
+        if ($taskSettings.request_full_speed) {
+            & $taskPython (Join-Path $taskRoot 'services/full_speed.py') $taskProcess.Id | Out-Null
+        }
         Write-Host "Loading dialogue model: $(if($taskSelectedModel){$taskSelectedModel.label}else{[IO.Path]::GetFileName($taskModel)})..."
         Wait-Health 'http://127.0.0.1:8087/health' 120 | Out-Null
     }

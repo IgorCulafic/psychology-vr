@@ -157,6 +157,26 @@ class Session:
     stream: dict | None = None
     recent_gestures: list[str] = field(default_factory=list)
 
+def run_helper(command, timeout, full_speed=False):
+    """Run a hidden helper program; stop it when it would hold up the reply."""
+    if not full_speed:
+        return subprocess.run(command, capture_output=True, text=True, encoding='utf-8',
+            check=True, timeout=timeout, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    from full_speed import request_full_speed
+    with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            encoding='utf-8', creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0)) as process:
+        # The helper is a hidden program of its own, so it needs its own request.
+        request_full_speed(process.pid)
+        try:
+            output, errors = process.communicate(timeout=timeout)
+        except BaseException:
+            process.kill()
+            raise
+    if process.returncode:
+        raise subprocess.CalledProcessError(process.returncode, command, output, errors)
+    return subprocess.CompletedProcess(command, 0, output, errors)
+
+
 class Bridge(StreamingTurns):
     def __init__(self, config: dict, config_path=None):
         self.config = config
@@ -576,9 +596,9 @@ class Bridge(StreamingTurns):
             with wave.open(str(path)) as wav:duration=wav.getnframes()/wav.getframerate()
             dialogue.write_text(text,encoding='utf-8')
             recognizer = ['-r','phonetic'] if self.config.get('conversation_language') == 'cnr' else ['--dialogFile',str(dialogue)]
-            process=subprocess.run([str(executable),'-f','json','--extendedShapes','X','--threads','2',
-                *recognizer,str(path)],capture_output=True,text=True,encoding='utf-8',
-                check=True,timeout=15,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+            process=run_helper([str(executable),'-f','json','--extendedShapes','X','--threads','2',
+                *recognizer,str(path)],timeout=self.config.get('lip_sync_timeout_seconds',15),
+                full_speed=self.config.get('request_full_speed',False))
             return validate_mouth_cues(json.loads(process.stdout)['mouthCues'],duration),'rhubarb'
         except (OSError,ValueError,KeyError,TypeError,subprocess.SubprocessError,wave.Error) as exc:
             print('Lip alignment unavailable; using audio envelope: '+type(exc).__name__,flush=True)
@@ -861,6 +881,10 @@ def main():
     parser.add_argument('--config', default=str(ROOT / 'services/config.example.json'))
     args = parser.parse_args()
     config = json.loads(Path(args.config).read_text(encoding='utf-8-sig'))
+    if config.get('request_full_speed', False):
+        # Speech recognition and lip sync run here, on the processor.
+        from full_speed import request_full_speed
+        print(json.dumps({'event':'full_speed','accepted':request_full_speed()}), flush=True)
     if config['host'] not in ('127.0.0.1', 'localhost'):
         parser.error('This prototype binds only to loopback.')
     if config['dialogue_provider'] not in ('scripted', 'llama.cpp'):

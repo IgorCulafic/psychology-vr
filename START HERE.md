@@ -12,7 +12,8 @@ in `logs/exports/`, containing the readable and structured logs.
 
 The fresh-install default is **RTX 4090 / Montenegrin / BF16 Higgs cloned
 voices / Gemma Q8**. Open **Hardware Profiles.cmd** to choose the separate
-**RTX 3080 10 GB / English / Kokoro / Gemma QAT Q4** profile. Existing settings
+**RTX 3080 10 GB / English / Kokoro / Gemma QAT Q4** profile, or **RTX 4090 fast**
+for shorter waits (see docs/FASTER_REPLIES.md). Existing settings
 are preserved until a profile is explicitly selected. Close the game before switching;
 the next launch prepares any missing models and Python dependencies for the selected
 profile. Fresh RTX 4090 installations do not require Kokoro; its dependencies are

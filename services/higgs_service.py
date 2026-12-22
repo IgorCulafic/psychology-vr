@@ -22,6 +22,8 @@ class HiggsVoice:
     def __init__(self, config):
         if config.get('higgs_quantization', 'bf16') not in ('bf16', 'int8', 'nf4'):
             raise ValueError('higgs_quantization must be bf16, int8 or nf4')
+        if config.get('higgs_graph_decode', False) and config.get('higgs_quantization', 'bf16') != 'bf16':
+            raise ValueError('higgs_graph_decode requires BF16 speech')
         os.environ['HF_HUB_OFFLINE'] = '1'
         os.environ['HF_MODULES_CACHE'] = str(ROOT / '.cache/alternative-tts/hf-modules')
         os.environ['HF_HUB_DISABLE_TELEMETRY'] = '1'
@@ -71,6 +73,16 @@ class HiggsVoice:
         if config.get('higgs_fast_decode', False):
             from higgs_decode import HiggsDecoder
             self.decoder = HiggsDecoder(self.model)
+        self.graph_decode = False
+        if config.get('higgs_graph_decode', False):
+            from higgs_graph import HiggsGraphDecoder
+            try:
+                # Record before serving: no other GPU work may run meanwhile.
+                self.decoder = HiggsGraphDecoder(self.model, config.get('higgs_graph_cache_tokens', 2048))
+                self.graph_decode = True
+            except (RuntimeError, AttributeError, TypeError, ImportError) as exc:
+                # Slower speech is better than no speech on an untested driver.
+                print(json.dumps({'event':'graph_decode_unavailable','reason':type(exc).__name__+': '+str(exc)[:200]}),flush=True)
         audio, rate = sf.read(ref, dtype='float32', always_2d=True)
         with torch.inference_mode():
             self.reference_codes = self.model._encode_reference(torch.from_numpy(audio.mean(axis=1)), rate)
@@ -79,13 +91,14 @@ class HiggsVoice:
             torch.cuda.empty_cache()
         print(json.dumps({'event':'loaded','quantization':config.get('higgs_quantization','bf16'),
                           'fast_decode':bool(self.decoder),
+                          'graph_decode':self.graph_decode,
                           'attention':getattr(self.model.model.config,'_attn_implementation',None),
                           'allocated_mib':round(torch.cuda.memory_allocated()/1024**2)}), flush=True)
 
     def synthesize(self, segment, scenario_id=None):
         import numpy as np
         import soundfile as sf
-        from speech_audio import checked_synthesis
+        from speech_audio import checked_synthesis, speech_seconds_limit
         # Fail fast instead of allowing timed-out clients to queue hours of GPU work.
         if not self.lock.acquire(blocking=False):
             raise BlockingIOError('Speech worker is busy; retry when the current reply finishes')
@@ -119,6 +132,9 @@ class HiggsVoice:
                 if retry:
                     temperature = recipe['retry_temperature'] if recipe else min(temperature,.5)
                 text = recipe['tag'] + speech_text(latin_script(part['text']), self.config.get('higgs_pronunciation')) if recipe else higgs_text(part,self.config.get('higgs_pronunciation'))
+                # 25 frames per second, plus the codebook delay at the end.
+                allowed = recipe['max_new_tokens'] if recipe else 900
+                frames = min(allowed, round(25 * speech_seconds_limit(part['text'])) + 8)
                 with torch.inference_mode():
                     decoder = getattr(self, 'decoder', None)
                     generate = decoder.generate if decoder else self.model.generate_speech
@@ -126,9 +142,13 @@ class HiggsVoice:
                         reference_codes=codes, reference_text=transcript,
                         temperature=temperature, top_p=recipe['top_p'] if recipe else .95,
                         top_k=recipe['top_k'] if recipe else 50,
-                        max_new_tokens=recipe['max_new_tokens'] if recipe else 900).numpy()
+                        max_new_tokens=frames).numpy()
                     if decoder:
                         print(json.dumps({'event':'speech_decode', **decoder.last_metrics}),flush=True)
+                    if frames < allowed and len(result) >= (frames - 8) * self.rate // 25:
+                        # It never ended. Reject it now, so the normal retry starts sooner.
+                        print(json.dumps({'event':'speech_runaway','frames':frames}),flush=True)
+                        return np.zeros(0, dtype='float32')
                     return result
             if recipe and recipe['mode']=='sentences':
                 from streaming_turns import sentence_segments
@@ -221,6 +241,7 @@ def make_handler(voice):
                     'config_signature':config_signature(voice.config),
                     'quantization':getattr(voice,'config',{}).get('higgs_quantization','bf16'),
                     'fast_decode':getattr(voice,'config',{}).get('higgs_fast_decode',False),
+                    'graph_decode':getattr(voice,'graph_decode',False),
                     'cast_precision_comparison':getattr(voice,'config',{}).get('higgs_allow_quantized_cast',False),
                     'prepared_openings':len(getattr(voice,'prepared_openings',{}))})
             else:
@@ -262,6 +283,9 @@ def main():
     parser.add_argument('--port', type=int, default=8766)
     args = parser.parse_args()
     config = json.loads(Path(args.config).read_text(encoding='utf-8-sig'))
+    if config.get('request_full_speed', False):
+        from full_speed import request_full_speed
+        print(json.dumps({'event':'full_speed','accepted':request_full_speed()}), flush=True)
     voice = HiggsVoice(config)
     if config.get('higgs_prepare_openings',True):voice.prepare_openings()
     server = ThreadingHTTPServer(('127.0.0.1', args.port), make_handler(voice))

@@ -94,6 +94,31 @@ class SpeechAudioTests(unittest.TestCase):
             voice.synthesize(self.segment())
         self.assertFalse(voice.lock.locked())
 
+    def test_clip_that_never_ends_is_stopped_early_and_made_again(self):
+        import soundfile as sf
+        from higgs_service import HiggsVoice
+        from speech_audio import speech_seconds_limit
+        voice = HiggsVoice.__new__(HiggsVoice)
+        voice.lock = threading.Lock()
+        voice.config = {}
+        voice.rate = RATE
+        voice.reference_codes = voice.reference_text = 'reference'
+        voice.tokenizer = object()
+        voice.torch = Mock()
+        voice.torch.inference_mode.side_effect = nullcontext
+        voice.model = Mock()
+        limits = []
+        def generate(*_, max_new_tokens, **__):
+            limits.append(max_new_tokens)
+            # First clip: speech without an ending. It must not be published cut off.
+            audio = np.tile(speech(), 50)[:(max_new_tokens-7)*RATE//25] if len(limits) == 1 else speech()
+            return Mock(numpy=Mock(return_value=audio))
+        voice.model.generate_speech.side_effect = generate
+        audio, rate = sf.read(io.BytesIO(voice.synthesize(self.segment('Dobro sam.'))))
+        self.assertEqual(len(audio), len(speech()))
+        self.assertEqual(limits, [round(25*speech_seconds_limit('Dobro sam.'))+8]*2)
+        self.assertGreater(speech_seconds_limit('Imam 45 godina.'), speech_seconds_limit('Imam dva sina.'))
+
 
 if __name__ == '__main__':
     unittest.main()

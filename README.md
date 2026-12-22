@@ -19,6 +19,10 @@ Montenegrin / BF16 Higgs cloned voices / Gemma Q8**. Open **Hardware Profiles.cm
 to select the separate **RTX 3080 / English / Kokoro / Gemma QAT Q4** profile.
 Close the game before switching; the selector backs up the previous configuration.
 
+**RTX 4090 fast** is a third, optional profile with the same characters, language and
+BF16 voices, tuned for shorter waits. See [faster replies](docs/FASTER_REPLIES.md)
+for what changes, the measurements and what still needs checking.
+
 Both profiles enable compact response controls, reusable prompts, model warmup
 and exact speech reuse where supported by the voice provider. Shorter replies,
 forced sentence delivery, faster transcription search, alternative speech

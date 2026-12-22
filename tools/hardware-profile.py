@@ -6,11 +6,11 @@ import time
 import uuid
 
 ROOT=Path(__file__).resolve().parents[1]
-PROFILES=('rtx3080','rtx4090')
+PROFILES=('rtx3080','rtx4090','rtx4090-fast')
 
 
 def profile_config(profile,root=ROOT):
-    if profile not in PROFILES:raise ValueError('Choose rtx3080 or rtx4090')
+    if profile not in PROFILES:raise ValueError('Choose rtx3080, rtx4090 or rtx4090-fast')
     path=Path(root)/f'services/config.{profile}.json'
     config=json.loads(path.read_text(encoding='utf-8-sig'))
     if not isinstance(config,dict) or config.get('hardware_profile')!=profile:

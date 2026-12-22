@@ -139,7 +139,7 @@ def configure(preset=None,model=None):
     profile=existing.get('hardware_profile')
     if original is None:
         candidates=['config.rtx4090.json']
-    elif profile in ('rtx3080','rtx4090'):
+    elif profile in ('rtx3080','rtx4090','rtx4090-fast'):
         candidates=[f'config.{profile}.json','config.rtx4090.example.json','config.expressive.example.json']
     else:
         # Existing configs predating hardware profiles retain their tuned behaviour.

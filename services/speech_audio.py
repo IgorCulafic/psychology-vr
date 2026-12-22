@@ -7,6 +7,16 @@ import numpy as np
 from streaming_turns import sentence_segments
 
 
+def speech_seconds_limit(text):
+    """Longest plausible clip for this text, well beyond normal slow delivery.
+
+    The voice model occasionally misses its ending and continues in silence up to
+    its frame limit. Measured clips needed at most 0.107 s per character; this
+    allows 0.2 s plus three seconds. Digits are read out as whole words.
+    """
+    return 3 + .2 * (len(text) + 6 * sum(c.isdigit() for c in text))
+
+
 def audio_quality(audio, rate):
     audio = np.asarray(audio, dtype=np.float32).reshape(-1)
     seconds = len(audio) / rate

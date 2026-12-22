@@ -26,13 +26,13 @@ class HardwareProfileTests(unittest.TestCase):
         folder=tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         root=Path(folder.name);(root/'services').mkdir()
-        for name in ('config.rtx3080.json','config.rtx4090.json','dialogue-models.json'):
+        for name in ('config.rtx3080.json','config.rtx4090.json','config.rtx4090-fast.json','dialogue-models.json'):
             shutil.copy2(ROOT/'services'/name,root/'services'/name)
         return root
 
     def test_both_profiles_enable_only_the_approved_speed_choices(self):
         # llm_stable_prefix stays off: moving patient state into the student turn caused overreactions.
-        for name in profiles.PROFILES:
+        for name in ('rtx3080','rtx4090'):
             config=profiles.profile_config(name)
             for key in ('llm_cache_slots','llm_compact_delivery','tts_warmup',
                         'stt_warmup','speech_cache_enabled','recorded_speech_enabled'):
@@ -137,6 +137,8 @@ class HardwareProfileTests(unittest.TestCase):
         self.assertEqual({m['destination'] for m in local['models']},{'.cache/models/gemma4-12b-qat','.cache/kokoro','.cache/whisper/small.en'})
         self.assertTrue(any(r['executable'].endswith('cudart64_12.dll') for r in local['runtimes']))
         self.assertFalse(any(r['executable'].endswith('cudart64_13.dll') for r in local['runtimes']))
+        fast=setup.selected_manifest(manifest,profiles.profile_config('rtx4090-fast'))
+        self.assertEqual([f['name'] for f in fast['models'][0]['files']],['gemma-4-12b-it-qat-q4_0.gguf'])
         remote=setup.selected_manifest(manifest,profiles.profile_config('rtx4090'))
         self.assertEqual(len(remote['models']),4)
         self.assertEqual([f['name'] for f in remote['models'][0]['files']],['gemma-4-12B-it-Q8_0.gguf'])
