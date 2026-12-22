@@ -159,14 +159,14 @@ namespace PsychologyVR
             face.body.Apply("anxious",.5f,"none",true);face.BeginSpeech(voice,segment.mouth_cues);
             voice.Play();voice.Pause();face.PauseSpeech(true);
             int count=Mathf.CeilToInt(voice.clip.length*Fps);
-            speech.chapters.Add(new Chapter{start=0,end=count,label="Speaking · current Kokoro voice"});
+            speech.chapters.Add(new Chapter{start=0,end=count,label="Speaking · recorded voice"});
             for(int frame=0;frame<count;frame++)
             {
                 // Frame-accurate audio clock while capture may run slower than real time.
                 voice.timeSamples=Mathf.Min(voice.clip.samples-1,Mathf.RoundToInt(frame*voice.clip.frequency/(float)Fps));
                 yield return new WaitForEndOfFrame();Save(speech);
             }
-            voice.Stop();face.StopSpeech();yield return Frames(speech,"Speaking · current Kokoro voice",1);
+            voice.Stop();face.StopSpeech();yield return Frames(speech,"Speaking · recorded voice",1);
             File.WriteAllText(Path.Combine(directory,"manifest.json"),JsonUtility.ToJson(manifest,true));
             Time.captureFramerate=0;target.Release();UnityEngine.Object.Destroy(target);UnityEngine.Object.Destroy(pixels);
             Debug.Log("ALEX_RECORD_OK");Application.Quit(0);

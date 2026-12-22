@@ -4,7 +4,7 @@
 
 The user has confirmed Quest controls, microphone feedback, Montenegrin command recognition, facial expressions and recorded emotion playback. The next agreed sequence is: (1) live Higgs speech, (2) improved regional recognition/conversation, (3) model-directed emotional performance with gaze/timing/continuity, (4) latency optimization and a complete headset retest. The initial implementation and measurements are in [Live expressive speech](docs/LIVE_EXPRESSIVE_SPEECH.md). Live speech quality and sustained headset performance remain acceptance tasks; the older milestones below are project history.
 
-Prepared 11 September 2026. Updated after implementation: the Windows desktop prototype has local Qwen dialogue, Kokoro speech, faster-whisper transcription, a furnished consultation room, and a seated character with a shared 20-state emotion catalog, blinking, gaze, timed lip sync, and prototype tear tracks. See [BUILD_STATUS](docs/BUILD_STATUS.md) for verified results. The body revision adds exaggerated IK performances, face-in-hands crying, facial flushing and moving tears. Hand-contact polish, expressive voice, and Quest acceptance testing remain open.
+Prepared 11 September 2026. Updated after implementation: the Windows desktop prototype has local Qwen dialogue, local speech, faster-whisper transcription, a furnished consultation room, and a seated character with a shared 20-state emotion catalog, blinking, gaze, timed lip sync, and prototype tear tracks. See [BUILD_STATUS](docs/BUILD_STATUS.md) for verified results. The body revision adds exaggerated IK performances, face-in-hands crying, facial flushing and moving tears. Hand-contact polish, expressive voice, and Quest acceptance testing remain open.
 
 ## Target and working assumptions
 
@@ -46,7 +46,7 @@ Quest microphone
 
 Unity owns the scene, input, audio playback, and animation. A separate local service owns model loading, transcription, dialogue requests, speech generation, and session state. Keep model work off Unity's main thread. Use a loopback HTTP/WebSocket interface with replaceable provider adapters.
 
-Proposed speech candidates: faster-whisper for STT; Kokoro as a compact voice baseline and Chatterbox as an expressive candidate. The preferred dialogue candidate is now [HauhauCS/Qwen3.8-27B-Uncensored-HauhauCS-Aggressive-MTP-GGUF](https://huggingface.co/HauhauCS/Qwen3.8-27B-Uncensored-HauhauCS-Aggressive-MTP-GGUF), selected by the user. Preserve the previous EVA-Qwen2.5-32B-v0.2-GGUF as a behaviour comparison and fallback; its exact quantization and backend remain unknown. Newer architecture does not establish better performance as Alex. Compare character consistency, restrained emotional portrayal, cue validity, and response latency using the same conversations.
+Proposed speech candidates: faster-whisper for STT; Chatterbox as an expressive candidate. The preferred dialogue candidate is now [HauhauCS/Qwen3.8-27B-Uncensored-HauhauCS-Aggressive-MTP-GGUF](https://huggingface.co/HauhauCS/Qwen3.8-27B-Uncensored-HauhauCS-Aggressive-MTP-GGUF), selected by the user. Preserve the previous EVA-Qwen2.5-32B-v0.2-GGUF as a behaviour comparison and fallback; its exact quantization and backend remain unknown. Newer architecture does not establish better performance as Alex. Compare character consistency, restrained emotional portrayal, cue validity, and response latency using the same conversations.
 
 Use Qwen3.8's non-thinking mode for live dialogue. The [upstream card](https://huggingface.co/Qwen/Qwen3.8-27B) documents `chat_template_kwargs: {"enable_thinking": false}` for compatible servers. Check that the selected runtime applies it with the model's embedded template. No reasoning, internal monologue, or control text should reach speech or subtitles. Exclude separate reasoning fields or explicitly delimited reasoning blocks before validating speech segments. Never forward partial raw generation directly to TTS. Hiding generated reasoning does not eliminate its latency. Keep EVA's template and settings separate if using it for comparison.
 
@@ -200,7 +200,6 @@ Do not assign a calendar completion date until the model import and speech tests
 - [Poly Haven license](https://polyhaven.com/license): CC0 asset terms.
 - [Mixamo FAQ](https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html): body animation source and permitted uses; supplied model provenance is still unconfirmed.
 - [faster-whisper](https://github.com/SYSTRAN/faster-whisper): local CPU/GPU transcription.
-- [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M): compact local speech candidate.
 - [Chatterbox](https://github.com/resemble-ai/chatterbox): expressive speech candidates; available controls differ by variant.
 - [Groq rate limits](https://console.groq.com/docs/rate-limits): optional free-tier service limits, to recheck when configuring a provider.
 - [Meta hardware setup](https://developers.meta.com/horizon/design/prototype-setup-hardware/): headset connection setup.

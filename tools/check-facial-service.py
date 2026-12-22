@@ -25,6 +25,6 @@ try:
         'tts_provider':reply['tts_provider'],'total_ms':reply['total_ms'],
         'cue_counts':[len(s['mouth_cues']) for s in reply['segments']]},indent=2))
     post('/reset',{'session_id':key})
-    print('FACIAL_SERVICE_OK: real Kokoro + Rhubarb via HTTP; scripted dialogue')
+    print('FACIAL_SERVICE_OK: real speech + Rhubarb via HTTP; scripted dialogue')
 finally:
     server.shutdown();server.server_close();worker.join()

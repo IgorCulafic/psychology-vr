@@ -38,7 +38,7 @@ try {
     $env:HF_HUB_DISABLE_TELEMETRY='1';$env:PYTHONUTF8='1'
     $taskPython=Join-Path $taskRoot '.tools/portable-env/Scripts/python.exe'
     $taskStampPath=Join-Path $taskRuntime 'portable-ready.json'
-    $taskKey=(Get-FileHash services/portable-manifest.json).Hash+(Get-FileHash services/requirements-portable.txt).Hash+(Get-FileHash services/requirements-kokoro.txt).Hash
+    $taskKey=(Get-FileHash services/portable-manifest.json).Hash+(Get-FileHash services/requirements-portable.txt).Hash
     $taskReady=$false
     $taskRepairEnvironment=$false
     if((Test-Path -LiteralPath $taskStampPath) -and (Test-Path -LiteralPath $taskPython)) {
@@ -79,16 +79,6 @@ try {
         }
     }
     if(-not $taskReady) {
-        $taskKokoroRequired=$false
-        $taskConfigPath=Join-Path $taskRoot 'services/config.local.json'
-        if(Test-Path -LiteralPath $taskConfigPath) {
-            $taskConfig=Get-Content -LiteralPath $taskConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json
-            if($taskConfig.PSObject.Properties.Name -contains 'tts_provider') {
-                $taskKokoroRequired=($taskConfig.tts_provider -eq 'kokoro')
-            } elseif($taskConfig.hardware_profile -eq 'rtx3080') {
-                $taskKokoroRequired=$true
-            }
-        }
         Write-Host 'Setup: Python and the models required by the selected hardware profile.'
         Write-Host 'Keep this window open. A failed download can be resumed by starting again.'
         $taskBootstrap=Join-Path $taskRoot '.tools/bootstrap'
@@ -113,7 +103,6 @@ try {
         if((Test-Path -LiteralPath $taskEnvironmentStamp) -and (Test-Path -LiteralPath $taskPython)) {
             $taskPrevious=Get-Content -LiteralPath $taskEnvironmentStamp -Raw | ConvertFrom-Json
             $taskEnvironmentReady=($taskPrevious.root -eq $taskRoot -and $taskPrevious.key -eq $taskKey)
-            if($taskKokoroRequired -and $taskPrevious.kokoro -ne $true){$taskEnvironmentReady=$false}
         }
         if($taskRepairEnvironment) {$taskEnvironmentReady=$false}
         if(-not $taskEnvironmentReady) {
@@ -121,9 +110,8 @@ try {
                 Invoke-Checked $taskUv @('venv','--clear','--python',$taskBase,$taskEnvironment)
             } else {Invoke-Checked $taskUv @('venv','--python',$taskBase,$taskEnvironment)}
             $taskRequirements=@('-r',(Join-Path $taskRoot 'services/requirements-portable.txt'))
-            if($taskKokoroRequired){$taskRequirements+=@('-r',(Join-Path $taskRoot 'services/requirements-kokoro.txt'))}
             Invoke-Checked $taskUv (@('pip','install','--python',$taskPython)+$taskRequirements)
-            @{root=$taskRoot;key=$taskKey;kokoro=$taskKokoroRequired} | ConvertTo-Json | Set-Content -LiteralPath $taskEnvironmentStamp -Encoding UTF8
+            @{root=$taskRoot;key=$taskKey} | ConvertTo-Json | Set-Content -LiteralPath $taskEnvironmentStamp -Encoding UTF8
         }
         $env:HF_HUB_OFFLINE='0'
         $taskSetupArguments=@((Join-Path $PSScriptRoot 'setup-portable.py'))

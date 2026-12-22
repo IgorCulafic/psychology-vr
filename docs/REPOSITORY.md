@@ -43,7 +43,7 @@ For running the game, use the release workflow above. For development:
 
 1. Clone with Git LFS and open the `unity` subfolder in Unity 6000.6.0f1.
 2. Follow the root README to create the Python environment and download the selected local runtimes/models.
-3. Copy `services/config.live.example.json` to `services/config.local.json`. Keep machine-specific edits in the latter. Do not overwrite an existing local configuration when updating.
+3. Copy `services/config.expressive.example.json` to `services/config.local.json`. Keep machine-specific edits in the latter. Do not overwrite an existing local configuration when updating.
 4. Build from **Psychology VR → Build Windows prototype** in Unity.
 5. Launch with `tools/launch.ps1 -Desktop`, or connect Quest Link and launch without `-Desktop`.
 
@@ -51,7 +51,7 @@ For a lightweight transport/animation check without downloaded models, use `tool
 
 ## Speech experiments
 
-The expressive game uses BF16 Higgs with each approved preset's whole-beat or sentence-pause delivery mode. Kokoro remains an optional older configuration; OmniVoice and Fish remain comparison experiments. See `ALTERNATIVE_TTS_AUDITIONS.md` for historical auditions and `LIVE_EXPRESSIVE_SPEECH.md` for current behavior.
+The expressive game uses BF16 Higgs with each approved preset's whole-beat or sentence-pause delivery mode. OmniVoice and Fish remain comparison experiments. See `ALTERNATIVE_TTS_AUDITIONS.md` for historical auditions and `LIVE_EXPRESSIVE_SPEECH.md` for current behavior.
 
 The alternative-TTS environment is separate from the game's Python 3.11 environment. Its Python 3.12 package snapshot is `experiments/tts/requirements-alternative-lock.txt`. Install with the PyTorch CUDA wheel index available:
 

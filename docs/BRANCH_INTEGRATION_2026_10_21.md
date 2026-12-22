@@ -1,8 +1,7 @@
 # Branch integration and optimisation handoff — 21 October 2026
 
 The acceptance target is the university RTX 4090/64 GB PC. This integration was
-performed on the RTX 5090 development PC. The separate RTX 3080 findings in the
-supplied handoff describe a different installation and configuration.
+performed on the RTX 5090 development PC.
 
 ## Source inventory and merge decisions
 
@@ -29,7 +28,6 @@ tears and the scenario voice assignments remain connected.
 
 | Item | Status in this integration |
 | --- | --- |
-| Reported 3080 compact-response/Kokoro optimisations | Described by the handoff; their working source and evidence bundle are absent on this PC and neither remote branch contains those service changes. |
 | Supplied 4090 timing analysis | Historical evidence supplied in the handoff; original raw logs and saved CSV/summary were not copied here. No independent recomputation is claimed. |
 | Gemma Q4, BF16 Higgs, CPU Whisper and approved voices | Retained from main; no automatic model/voice downgrade. |
 | Gemma Q8 and alternating GPU residency | Proposed and not implemented or benchmarked here. Q8 weights are absent. |

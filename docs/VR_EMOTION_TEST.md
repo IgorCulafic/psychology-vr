@@ -52,6 +52,6 @@ An unprompted check of the user's 25.45-second local reference using all three c
 
 After restarting the bridge, choose Settings → Reconnect, close the menu, hold A, speak, then release A. Trial commands: **"Uporedi"** (all three), **"Neutralno"**, **"Ljutito"**, and **"Blaže"** (milder anger). Latin diacritics and Cyrillic command forms are supported. The menu buttons remain available. A successful text-command unit test does not establish successful headset recognition; judge that in VR.
 
-This trial changes speech input only. The active audition still replays fixed clips and rejects ordinary conversation. Live Montenegrin replies, expressive synthesis and their latency need a separate end-to-end test; the saved normal TTS backend is still English Kokoro.
+This trial changes speech input only. The active audition still replays fixed clips and rejects ordinary conversation. Live Montenegrin replies, expressive synthesis and their latency need a separate end-to-end test; the saved normal TTS backend was still a basic English voice.
 
 Record listening judgments separately: emotional contrast, source-voice similarity, voice/body agreement, lip sync and loudness. Further model generation is not implied by a successful audio download or playback.

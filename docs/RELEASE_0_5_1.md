@@ -19,8 +19,7 @@ AI models. Unity Editor and Unreal Engine are not needed to run it.
 
 This merge changes animation/rendering. It does not implement the handoff's
 proposed Q8 residency scheduler, combined dialogue/appraisal call or a promised
-15-second response deadline. The separate reported 3080 optimisations were not
-available in either branch. See `BRANCH_INTEGRATION_2026_10_21.md` for the inventory,
+15-second response deadline. See `BRANCH_INTEGRATION_2026_10_21.md` for the inventory,
 exact source revisions, validation commands, unresolved work and rollback route.
 
 ## Verification

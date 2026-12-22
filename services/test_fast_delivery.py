@@ -1,6 +1,5 @@
 import json
 import unittest
-from unittest.mock import Mock
 
 from alex_service import Bridge, ContractError, ROOT, COMPACT_FIELDS, COMPACT_SEGMENT_SCHEMA, SEGMENT_SCHEMA
 from performance_contract import FIELDS, TIMING_DEFAULTS
@@ -34,24 +33,10 @@ class FastDeliveryTests(unittest.TestCase):
         self.assertFalse(SEGMENT_SCHEMA['properties']['segments']['items']['additionalProperties'])
         self.assertFalse(COMPACT_SEGMENT_SCHEMA['properties']['segments']['items']['additionalProperties'])
 
-    def test_startup_warms_the_selected_bundled_voice_and_reuses_loaded_engine(self):
-        bridge = self.bridge(tts_provider='kokoro', tts_voice='am_michael')
-        engine = Mock()
-        engine.get_voices.return_value = ['am_michael', 'bm_george']
-        bridge.kokoro = engine
-        bridge.prepare_speech()
-        engine.create.assert_called_once_with('Ready.', voice='am_michael', speed=.95, lang='en-us')
-        self.assertEqual(bridge.loaded_tts_voice, 'am_michael')
-        self.assertIs(bridge.kokoro, engine)
-
-    def test_missing_bundled_voice_fails_without_speaking_or_falling_back(self):
-        bridge = self.bridge(tts_provider='kokoro', tts_voice='unknown')
-        bridge.kokoro = Mock()
-        bridge.kokoro.get_voices.return_value = ['am_michael']
-        with self.assertRaisesRegex(ContractError, 'not in the bundled'):
-            bridge.prepare_speech()
-        bridge.kokoro.create.assert_not_called()
-        self.assertIsNone(bridge.loaded_tts_voice)
+    def test_retired_speech_provider_fails_instead_of_using_another_voice(self):
+        bridge = self.bridge(tts_provider='retired-voice')
+        with self.assertRaisesRegex(ContractError, 'Unsupported speech provider'):
+            bridge.synthesize(dict(text='Zdravo.'), 'retired')
 
 
 if __name__ == '__main__':

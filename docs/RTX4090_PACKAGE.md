@@ -13,7 +13,7 @@ commit `e170024ab3ec8750818f547e2372207c350c8f86`, with the updated service code
 Its existing player is used without a Unity rebuild. All four MetaHumans,
 assigned voice packs, emotional recipes, fullscreen controls and diagnostics
 are included. Source code was downloaded separately into `.cache/upstream-latest`;
-the existing 3080 installation's settings and previous source files were preserved.
+the existing installation's settings and previous source files were preserved.
 
 The primary dialogue model is **Gemma 4 12B Instruct Q8_0** from
 `ggml-org/gemma-4-12B-it-GGUF`, revision
@@ -84,7 +84,7 @@ limit is a setting on the target PC and is not transferred by this ZIP.
 
 ## Measurements and the 15-second target
 
-Verification ran on **i9-14900K, 32 GB RAM, RTX 3080 10 GB**, without a headset.
+Verification ran on **i9-14900K, 32 GB RAM and a smaller 10 GB GPU**, without a headset.
 All **174 service/helper tests pass**, including compact/full JSON compatibility,
 memory, state boundaries, interruption, per-speaker routing, optional precision
 selection, prompt slots and hardware overrides. The pinned Q8 and MTP models
@@ -145,5 +145,5 @@ development recordings are packaged. Reference voices and preview samples are
 the approved assets supplied by the latest release.
 
 Keep the original installation until this package passes your 4090 headset checks.
-Copy only the sessions/settings you intend to keep; applying the old 3080
+Copy only the sessions/settings you intend to keep; applying an older
 configuration wholesale would undo this package's target settings.

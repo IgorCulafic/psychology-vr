@@ -5,7 +5,7 @@
   "tested_hardware": {
     "cpu": "i9-14900K",
     "ram_gb": 32,
-    "gpu": "RTX 3080",
+    "gpu": "smaller development GPU",
     "vram_mib": 10240,
     "driver": "617.14"
   },
@@ -821,7 +821,7 @@
       "A matched WAV hash checks output parity for this sample, not all future text.",
       "Each voice is warmed before its measured baseline/optimized pairs."
     ],
-    "gpu": "NVIDIA GeForce RTX 3080, 10240 MiB",
+    "gpu": "smaller development GPU, 10240 MiB",
     "load_seconds": 12.414,
     "all_samples_identical": true
   },
@@ -901,7 +901,7 @@
       "A matched WAV hash checks output parity for this sample, not all future text.",
       "Each voice is warmed before its measured baseline/optimized pairs."
     ],
-    "gpu": "NVIDIA GeForce RTX 3080, 10240 MiB",
+    "gpu": "smaller development GPU, 10240 MiB",
     "load_seconds": 9.895,
     "all_samples_identical": true
   },
@@ -1297,7 +1297,7 @@
       "Fixed openings are excluded. Full conversation/history and VR require testing in the game.",
       "Dialogue ran on CPU on a 10 GB card. This is not the target 4090 profile."
     ],
-    "gpu": "NVIDIA GeForce RTX 3080, 10240 MiB",
+    "gpu": "smaller development GPU, 10240 MiB",
     "bridge_warmup_seconds": 2.791,
     "completed": true,
     "median_seconds": 58.8795,

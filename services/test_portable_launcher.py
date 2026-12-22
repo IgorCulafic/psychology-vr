@@ -24,7 +24,7 @@ class PortableLauncherTests(unittest.TestCase):
             for directory in ('tools', 'services/.runtime', '.tools/bootstrap', '.tools/portable-env/Scripts'):
                 (root / directory).mkdir(parents=True)
             shutil.copy2(ROOT / 'tools/run-portable.ps1', root / 'tools/run-portable.ps1')
-            for profile in ('rtx3080', 'rtx4090'):
+            for profile in ('rtx4090-fast', 'rtx4090'):
                 shutil.copy2(ROOT / f'services/config.{profile}.json', root / f'services/config.{profile}.json')
             (root / 'tools/launch.ps1').write_text("param([switch]$Desktop)\nAdd-Content -Path launched.txt -Value 'yes'\n")
             fake_source = root / 'fake.cs'
@@ -74,15 +74,12 @@ class Fake {
             manifest.write_text(json.dumps({'uv': {'sha256': digest, 'url': 'unused'}, 'python': '3.12'}))
             requirements = root / 'services/requirements-portable.txt'
             shutil.copy2(ROOT / 'services/requirements-portable.txt', requirements)
-            optional_requirements = root / 'services/requirements-kokoro.txt'
-            shutil.copy2(ROOT / 'services/requirements-kokoro.txt', optional_requirements)
             key = (hashlib.sha256(manifest.read_bytes()).hexdigest().upper()
-                   + hashlib.sha256(requirements.read_bytes()).hexdigest().upper()
-                   + hashlib.sha256(optional_requirements.read_bytes()).hexdigest().upper())
-            stamp = json.dumps({'root': str(root), 'key': key, 'kokoro': True})
+                   + hashlib.sha256(requirements.read_bytes()).hexdigest().upper())
+            stamp = json.dumps({'root': str(root), 'key': key})
             (root / 'services/.runtime/portable-ready.json').write_text(stamp)
             (root / 'services/.runtime/portable-environment.json').write_text(stamp)
-            profiles.select_profile('rtx3080', root)
+            profiles.select_profile('rtx4090-fast', root)
             (root / 'available.json').write_text((root / 'services/config.local.json').read_text())
 
             def start(mode='Desktop'):
@@ -99,7 +96,7 @@ class Fake {
             self.assertEqual(start().returncode, 0)
             self.assertEqual((root / 'setups.txt').read_text().splitlines(), ['setup'])
 
-            profiles.select_profile('rtx3080', root)
+            profiles.select_profile('rtx4090-fast', root)
             second = start()
             self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
             self.assertEqual((root / 'setups.txt').read_text().splitlines(), ['setup', 'setup'])
@@ -122,7 +119,6 @@ class Fake {
             self.assertEqual(repaired.returncode, 0, repaired.stdout + repaired.stderr)
             self.assertEqual((root / 'repairs.txt').read_text().splitlines(), ['repair'])
             installed = (root / 'installed-packages.txt').read_text()
-            self.assertNotIn('kokoro-onnx==', installed)
             self.assertIn('onnxruntime==', installed)
             (root / 'missing-dependency').touch()
             repaired = start('Setup')
@@ -132,12 +128,11 @@ class Fake {
             repaired = start()
             self.assertEqual(repaired.returncode, 0, repaired.stdout + repaired.stderr)
             self.assertEqual((root / 'repairs.txt').read_text().splitlines(), ['repair', 'repair', 'repair'])
-            profiles.select_profile('rtx3080', root)
+            profiles.select_profile('rtx4090-fast', root)
             (root / 'missing-dependency').touch()
             repaired = start('Setup')
             self.assertEqual(repaired.returncode, 0, repaired.stdout + repaired.stderr)
             installed = (root / 'installed-packages.txt').read_text()
-            self.assertIn('kokoro-onnx==0.6.1', installed)
             self.assertIn('onnxruntime==', installed)
             (root / 'missing-dependency').touch()
             repaired = start()

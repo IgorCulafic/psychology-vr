@@ -199,8 +199,6 @@ class Bridge(StreamingTurns):
         self.stt = None
         self.voice_cast = VoiceCast(ROOT, config.get('higgs_sentence_streaming', False))
         self.speech_reuse = SpeechReuse(ROOT, config, self.voice_cast)
-        self.kokoro = None
-        self.loaded_tts_voice = None
         self.context_limit = None
         self.last_inference_metrics = []
         self.runtime = ROOT / 'services/.runtime'
@@ -468,22 +466,7 @@ class Bridge(StreamingTurns):
         with urllib.request.urlopen(request, timeout=timeout) as response:
             return json.load(response)
 
-    def load_kokoro(self):
-        if self.kokoro is None:
-            from kokoro_onnx import Kokoro
-            self.kokoro = Kokoro(str(ROOT / '.cache/kokoro/kokoro-v1.0.onnx'), str(ROOT / '.cache/kokoro/voices-v1.0.bin'))
-        voice = self.config['tts_voice']
-        if voice not in self.kokoro.get_voices():
-            raise ContractError('Configured voice is not in the bundled Kokoro voice bank: ' + str(voice))
-        self.loaded_tts_voice = voice
-        return voice
-
     def prepare_speech(self):
-        if self.config['tts_provider'] == 'kokoro':
-            with self.speech_lock:
-                voice = self.load_kokoro()
-                if self.config.get('tts_warmup', True):
-                    self.kokoro.create('Ready.', voice=voice, speed=.95, lang='en-us')
         if self.config.get('stt_warmup') and self.config.get('stt_provider') == 'faster-whisper':
             with self.stt_lock:
                 self.load_stt()
@@ -511,14 +494,6 @@ class Bridge(StreamingTurns):
                     check=True, timeout=40, capture_output=True, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
             finally:
                 text_path.unlink(missing_ok=True)
-        elif provider == 'kokoro':
-            from kokoro_onnx import Kokoro
-            import soundfile
-            self.load_kokoro()
-            # Kokoro has no arbitrary emotion-style control. Use a stable voice;
-            # facial/body delivery remains independent until expressive TTS is added.
-            audio, rate = self.kokoro.create(segment['text'], voice=self.config['tts_voice'], speed=.95, lang='en-us')
-            soundfile.write(path, audio, rate, subtype='PCM_16')
         elif provider == 'higgs':
             body = {'segment': {k: segment[k] for k in FIELDS}}
             if segment.get('scenario_id') is not None and self.voice_cast.scenarios:
@@ -799,10 +774,6 @@ def make_handler(bridge):
                 self.send_json(200, {'ok': True, 'character': 'Alex', 'dialogue_provider': bridge.config['dialogue_provider'],
                     'config_signature': config_signature(bridge.config),
                     'tts_provider': bridge.config['tts_provider'], 'stt_provider': bridge.config['stt_provider'],
-                    'tts_voice': bridge.config.get('tts_voice'),
-                    'tts_voice_loaded': bridge.loaded_tts_voice is not None,
-                    'loaded_tts_voice': bridge.loaded_tts_voice,
-                    'available_tts_voices': bridge.kokoro.get_voices() if bridge.kokoro is not None else [],
                     'sentence_streaming': True,
                     'speech_cache_enabled': bridge.speech_reuse.cache_enabled,
                     'recorded_speech_clips': len(bridge.speech_reuse.recordings),

@@ -23,7 +23,7 @@ class ProfileInstallationTests(unittest.TestCase):
             (root / 'services').mkdir()
             (root / 'tools').mkdir()
             shutil.copy2(ROOT / 'tools/setup-portable.py', root / 'tools/setup-portable.py')
-            for name in ('config.rtx3080.json', 'config.rtx4090.json', 'dialogue-models.json'):
+            for name in ('config.rtx4090.json', 'config.rtx4090-fast.json', 'dialogue-models.json'):
                 shutil.copy2(ROOT / 'services' / name, root / 'services' / name)
             (root / 'voices').mkdir()
             (root / 'voices/reference.wav').write_bytes(b'reference')
@@ -62,27 +62,26 @@ class ProfileInstallationTests(unittest.TestCase):
             cuda = SimpleNamespace(is_available=lambda: True, is_bf16_supported=lambda: True,
                                    get_device_properties=lambda _: SimpleNamespace(name='RTX 4090', total_memory=24*1024**3))
             modules = {'torch': SimpleNamespace(cuda=cuda), 'faster_whisper': SimpleNamespace(),
-                       'kokoro_onnx': SimpleNamespace(), 'torchaudio': SimpleNamespace(),
+                       'torchaudio': SimpleNamespace(),
                        'transformers': SimpleNamespace(), 'soundfile': SimpleNamespace(info=lambda _: SimpleNamespace(duration=4))}
             def invoke(*args):
                 with patch.object(sys, 'argv', ['setup-portable.py', *args]):
                     setup.main()
 
             # Exercise the installer's real CLI exit codes in a separate process.
-            def cli_check(gpu_available=True, missing_kokoro=False, missing_torch=False):
+            def cli_check(gpu_available=True, missing_torch=False):
                 script = '''
 import runpy, subprocess, sys, types
 S=types.SimpleNamespace
 subprocess.run=lambda *args, **kwargs: S(returncode=0)
 cuda=S(is_available=lambda: GPU_AVAILABLE, is_bf16_supported=lambda: True,
        get_device_properties=lambda _: S(name="RTX 4090", total_memory=24*1024**3))
-sys.modules.update({"torch":S(cuda=cuda), "faster_whisper":S(), "kokoro_onnx":S(),
+sys.modules.update({"torch":S(cuda=cuda), "faster_whisper":S(),
                     "torchaudio":S(), "transformers":S(), "soundfile":S(info=lambda _: S(duration=4))})
-if MISSING_KOKORO: sys.modules["kokoro_onnx"] = None
 if MISSING_TORCH: sys.modules["torch"] = None
 sys.argv=[sys.argv[1], "--check"]
 runpy.run_path(sys.argv[0], run_name="__main__")
-'''.replace('GPU_AVAILABLE', repr(gpu_available)).replace('MISSING_KOKORO', repr(missing_kokoro)).replace('MISSING_TORCH', repr(missing_torch))
+'''.replace('GPU_AVAILABLE', repr(gpu_available)).replace('MISSING_TORCH', repr(missing_torch))
                 return real_run([sys.executable, '-B', '-c', script, str(root / 'tools/setup-portable.py')],
                                 cwd=root, capture_output=True, text=True)
 
@@ -104,8 +103,8 @@ runpy.run_path(sys.argv[0], run_name="__main__")
                 local.write_bytes(original)
                 invoke()
                 invoke('--check')
-                no_kokoro = cli_check(missing_kokoro=True)
-                self.assertEqual(no_kokoro.returncode, 0, no_kokoro.stdout + no_kokoro.stderr)
+                ready = cli_check()
+                self.assertEqual(ready.returncode, 0, ready.stdout + ready.stderr)
                 saved = local.read_bytes()
                 preset_config = json.loads(saved)
                 preset_config['hardware_preset'] = 'rtx4090'
@@ -113,17 +112,14 @@ runpy.run_path(sys.argv[0], run_name="__main__")
                 missing_torch = cli_check(missing_torch=True)
                 self.assertEqual(missing_torch.returncode, 3, missing_torch.stdout + missing_torch.stderr)
                 local.write_bytes(saved)
-                self.assertFalse((root / '.cache/kokoro/kokoro-v1.0.onnx').exists())
-                profiles.select_profile('rtx3080', root)
-                missing_dependency = cli_check(missing_kokoro=True)
-                self.assertEqual(missing_dependency.returncode, 3, missing_dependency.stdout + missing_dependency.stderr)
-                self.assertIn('kokoro_onnx', missing_dependency.stderr)
+                fast_model = '.cache/models/gemma4-12b-qat/gemma-4-12b-it-qat-q4_0.gguf'
+                self.assertNotIn(fast_model, downloaded)
+                profiles.select_profile('rtx4090-fast', root)
                 with self.assertRaisesRegex(RuntimeError, 'Missing or incomplete model'):
                     invoke('--check')
                 invoke()
                 invoke('--check')
-                self.assertIn('.cache/kokoro/kokoro-v1.0.onnx', downloaded)
-                self.assertIn('.cache/kokoro/voices-v1.0.bin', downloaded)
+                self.assertIn(fast_model, downloaded)
                 before = list(downloaded)
                 profiles.select_profile('rtx4090', root)
                 invoke('--check')

@@ -11,7 +11,7 @@ still exceeds its budget, develop a chunked speech backend and buffered Unity
 playback. Preserve Q8 as the quality comparison and rollback option.
 
 This review changes the plan, not running settings. Improvements 1–4 remain
-enabled, the other choices remain optional, and the RTX 3080 stays the default.
+enabled and the other choices remain optional.
 The student-name prompt and named session export remain part of the Unity game.
 
 ## Context and evidence
@@ -24,14 +24,14 @@ limits, the alternative BF16 decoder, quantized speech and MTP are off.
 
 | Evidence | What it supports | Limit |
 | --- | --- | --- |
-| 17 October real-model checks on RTX 3080: Q8/32 warm median 21.495 s; fully offloaded QAT Q4 3.486 s | Q4 with complete GPU offload is the strongest measured dialogue candidate | Four turns per condition; different replies; excludes STT, speech and Unity. It is not a 4090 speed prediction or an isolated precision comparison |
-| Short, warmed BF16 clips on that 3080 took about 2.9–4.6 s for 2.9–4.9 s of audio | Speech can run close to real time in this implementation | Short clips without the target GPU and rendering load; longer emotional replies can behave differently |
+| 17 October real-model checks on a smaller 10 GB GPU: Q8/32 warm median 21.495 s; fully offloaded QAT Q4 3.486 s | Q4 with complete GPU offload is the strongest measured dialogue candidate | Four turns per condition; different replies; excludes STT, speech and Unity. It is not a 4090 speed prediction or an isolated precision comparison |
+| Short, warmed BF16 clips on that GPU took about 2.9–4.6 s for 2.9–4.9 s of audio | Speech can run close to real time in this implementation | Short clips without the target GPU and rendering load; longer emotional replies can behave differently |
 | Attributed 4090 handoff: 50 replies, median preparation 24.894 s, median speech preparation 17.364 s; speech 71.19% of summed preparation | Investigate speech as well as dialogue | Raw paired records were absent from the handoff and not found in this review. Do not subtract medians to infer another stage's median |
 | Beam 1 versus 5: 2.983 versus 3.066 s median on four clips | Small possible transcription gain | About 0.083 s in this sample; not the principal fix |
 | Alternative BF16 decoder: small, variable gains | Optional tuning after larger bottlenecks | One voice was slightly slower; not a demonstrated route to the deadline |
 
 Sources: [measured audit](RTX4090_LATENCY_AUDIT.md),
-[underlying 3080 results](benchmarks/2026-10-17-latency-audit.json), and
+[underlying results](benchmarks/2026-10-17-latency-audit.json), and
 [attributed 4090 handoff](BRANCH_INTEGRATION_2026_10_21.md).
 The audit explicitly records no 4090 or audible end-to-end qualification.
 

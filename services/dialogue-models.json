@@ -37,7 +37,7 @@
     {
       "id": "qwen7b",
       "label": "Qwen2.5 7B Â· Q4_K_M",
-      "description": "Smaller dialogue model for RTX 3080 desktop use with CPU speech.",
+      "description": "Smallest dialogue model. Faster, with simpler answers.",
       "model_path": ".cache/models/qwen7b/qwen2.5-7b-instruct-q4_k_m-00001-of-00002.gguf",
       "server_path": ".tools/llama/llama-server.exe",
       "gpu_layers": 99
@@ -45,7 +45,7 @@
     {
       "id": "qwen9b",
       "label": "Qwen3.5 9B Â· Q4_K_M",
-      "description": "Recommended RTX 3080 desktop model with CPU speech.",
+      "description": "Small dialogue model. Faster, with simpler answers.",
       "model_path": ".cache/models/qwen35-9b/Qwen3.5-9B-Q4_K_M.gguf",
       "server_path": ".tools/llama/llama-server.exe",
       "gpu_layers": 99

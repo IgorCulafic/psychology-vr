@@ -8,7 +8,7 @@ document retains the historical 17 October measurements and 14-second target.
 **17 October 2026. Functional checks pass. The 14-second target is NOT verified on an RTX 4090.**
 
 The 4090 was unavailable during this audit. The machine actually tested was an
-i9-14900K, 32 GB RAM and RTX 3080 10 GB, driver 617.14. The intended machine is a
+i9-14900K, 32 GB RAM and a smaller 10 GB GPU, driver 617.14. The intended machine is a
 14th-generation i9 (exact SKU unconfirmed), 64 GB RAM and RTX 4090 24 GB.
 Montenegrin and the four assigned cloned voices remain requirements. The primary
 package remains Gemma 4 12B Q8; QAT Q4 is an explicitly optional dialogue comparison.
@@ -26,7 +26,7 @@ The first turn includes uncached prompt work; the other three form the warm medi
 Models can produce different-length answers, so this is a pipeline comparison,
 not a controlled model-quality study or a pure hardware speed ratio.
 
-| Dialogue configuration on the RTX 3080 | First turn | Warm median | Trials |
+| Dialogue configuration on the 10 GB GPU | First turn | Warm median | Trials |
 |---|---:|---:|---:|
 | Gemma Q8, GPU-layer setting 32 | 26.063 s | 21.495 s | 4 |
 | Gemma Q8, GPU-layer setting 36 | 38.286 s | 21.413 s | 4 |
@@ -206,7 +206,7 @@ the audit did not find a newer release to replace the downloaded base.
 
 **Conclusion:** functional regressions checked here pass, and full GPU dialogue
 offload is the clearest measured improvement. Neither these local component tests
-nor the constrained 3080 pipeline prove the 4090 meets 14 seconds. The missing final
+nor the constrained 10 GB pipeline prove the 4090 meets 14 seconds. The missing final
 step is the real 4090 test with the intended voices, game and microphone.
 
 ## Evidence and sources

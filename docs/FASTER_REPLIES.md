@@ -7,11 +7,11 @@ shortens it. The existing profiles are unchanged and the default is still **RTX 
 ## Turn it on
 
 1. Close the game.
-2. Run **Hardware Profiles.cmd** and choose **3**. Your previous settings are backed up.
+2. Run **Hardware Profiles.cmd** and choose **2**. Your previous settings are backed up.
 3. Start the game as usual. The first start may download Gemma QAT Q4 (6.5 GB) if the PC
    does not have it.
 
-To go back, run **Hardware Profiles.cmd** again and choose **2**.
+To go back, run **Hardware Profiles.cmd** again and choose **1**.
 
 ## Result on a real RTX 4090
 
@@ -74,7 +74,8 @@ In a separate test of 96 clips per method, neither the ordinary nor the recorded
   median from 5.7 s to 8.4 s.
 - **Pauses between sentences.** Predicted extra waiting on the 4090 was 0-2.8 s per reply.
 - **Montenegrin quality of Q4 compared with Q8**, judged by a fluent speaker.
-- **A session in the headset on the 4090. Memory will be very tight.** The AI programs and
+- **A session in the headset on the 4090. Memory will be tight.** The AI programs and
   desktop used 19.7 GB there. On the RTX 5090 PC the game added up to 4.1 GB at 2400 x 2400 per
-  eye. Together that is about 23.8 of 24.0 GB. If replies become slow only while the headset is
+  eye in a test that keeps more picture buffers than a headset is likely to. Together that is at most about
+  23.8 of 24.0 GB. If replies become slow only while the headset is
   on, lower the headset resolution and close other programs first.

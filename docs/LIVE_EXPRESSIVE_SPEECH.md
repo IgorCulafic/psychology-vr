@@ -8,7 +8,7 @@ Implementation started 20 September 2026 after the user confirmed Quest micropho
 
 The local configuration now selects live Qwen dialogue, resident Higgs speech and multilingual Whisper on CPU. `tools/launch.ps1 -NoGame` starts all three workers; omit `-NoGame` to open the player. `tools/stop-services.ps1` stops registered project workers, including the speech worker. `-BridgeOnly` preserves loaded models and `-ModelOnly` preserves speech. After a bridge restart, use Settings → Reconnect in the player.
 
-For a new machine, use `services/config.expressive.example.json` as a template for ignored `services/config.local.json`. Do not overwrite an existing personal configuration without preserving it. The old English/Kokoro setup remains in `config.live.example.json`. Never select English-only `small.en` with regional STT language codes.
+For a new machine, use `services/config.expressive.example.json` as a template for ignored `services/config.local.json`. Do not overwrite an existing personal configuration without preserving it. Never select English-only `small.en` with regional STT language codes.
 
 The example's reference WAV and sibling JSON `{ "text": "exact reference transcript" }` are **private local prerequisites**, not included in Git. Supply a recording you are authorized to use at that path or change `higgs_reference`. Existing auditions use the full 25.45-second reference. Keep recordings, generated speech and transcripts in ignored directories.
 

@@ -23,10 +23,8 @@ def main():
     files={}
     def add(path,name=None):files[name or path.relative_to(ROOT).as_posix()]=path
     # These source-only tools need Unreal/editor or evaluation assets not in the player ZIP.
-    # Developer launchers: delivery/source-art helpers, the separate RTX 3080 kit, and
-    # model-comparison launchers with machine-specific paths and runtime-only configs.
-    developer_only={'Start Model Lab.cmd','Assemble Download.cmd','Download Source Assets.cmd','Test RTX 3080.cmd',
-                    'Start Desktop 7B.cmd','Start Desktop Best.cmd','Start Desktop Gemma.cmd'}
+    # Developer launchers: delivery and source-art helpers.
+    developer_only={'Start Model Lab.cmd','Assemble Download.cmd','Download Source Assets.cmd'}
     for path in ROOT.glob('*.cmd'):
         if 'Unreal' in path.name or path.name in developer_only:continue
         if path.name=='Preview Recorded Face.cmd' and not args.include_recorded_preview:continue

@@ -38,7 +38,7 @@ Multilingual Whisper Small was added at `.cache/whisper/small` for automatic che
 
 The current audition set is `generated/fish-local/clear-male/index.html`, served at `http://127.0.0.1:8793/clear-male/`. It replaces the earlier breathy Fish-reference examples for review.
 
-- Fresh synthetic male reference: Kokoro `bm_george`, `en-gb`, speed 0.93; reference text is neutral conversation. The recording and provenance are in `generated/fish-local/references/george-neutral.wav` and `.json`.
+- Fresh synthetic male reference, British English, speed 0.93; reference text is neutral conversation. The recording and provenance are in `generated/fish-local/references/george-neutral.wav` and `.json`.
 - Five newly generated Fish samples: neutral, sadness, anger, anxiety, and Croatian/Bosnian wording. Full paragraphs replace the short repeated sentence. Sobbing, crying, whisper and trembling cues were removed; emotional directions are single tags.
 - Sampling temperature 0.55, top-p 0.7, seed 42. Reference identity and sampling settings are consistent across this set.
 - All four English paragraphs matched their intended words in the local transcription check, after ignoring punctuation and case. This does not establish perceived voice quality or pronunciation in the regional-language sample.
@@ -70,7 +70,7 @@ Sources: [official repository](https://github.com/fishaudio/fish-speech), [model
 
 14 WAV files generated successfully, all 44.1 kHz mono PCM16:
 
-1. **Existing Alex/Kokoro synthetic reference:** neutral, sadness, anger, crying, fear, disgust; Serbian Latin sadness; Serbian Cyrillic anger; shared Croatian/Bosnian Ijekavian wording; experimental Montenegrin wording.
+1. **Existing Alex synthetic reference:** neutral, sadness, anger, crying, fear, disgust; Serbian Latin sadness; Serbian Cyrillic anger; shared Croatian/Bosnian Ijekavian wording; experimental Montenegrin wording.
 2. **Earlier Fish-generated synthetic reference:** sadness, anger, crying, and the same Ijekavian line. This provides a reference-voice comparison without cloning a real person. The earlier reference was generated on the public demo; all 14 new samples were generated on this PC.
 
 Listen using `generated/fish-local/index.html` and `generated/fish-local/fish-reference/index.html`. Both pages link to the other set and include their reference recording. A loopback-only preview is available at `http://127.0.0.1:8793/` while its Python preview server is running. Preview server PID is recorded in `.cache/fish-preview.pid`; it serves audio files and does not keep Fish loaded on the GPU.

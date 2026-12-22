@@ -26,13 +26,13 @@ class HardwareProfileTests(unittest.TestCase):
         folder=tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         root=Path(folder.name);(root/'services').mkdir()
-        for name in ('config.rtx3080.json','config.rtx4090.json','config.rtx4090-fast.json','dialogue-models.json'):
+        for name in ('config.rtx4090.json','config.rtx4090-fast.json','dialogue-models.json'):
             shutil.copy2(ROOT/'services'/name,root/'services'/name)
         return root
 
-    def test_both_profiles_enable_only_the_approved_speed_choices(self):
+    def test_default_profile_enables_only_the_approved_speed_choices(self):
         # llm_stable_prefix stays off: moving patient state into the student turn caused overreactions.
-        for name in ('rtx3080','rtx4090'):
+        for name in ('rtx4090',):
             config=profiles.profile_config(name)
             for key in ('llm_cache_slots','llm_compact_delivery','tts_warmup',
                         'stt_warmup','speech_cache_enabled','recorded_speech_enabled'):
@@ -43,8 +43,10 @@ class HardwareProfileTests(unittest.TestCase):
             self.assertEqual(config['stt_beam_size'],5)
             self.assertEqual(config['lip_sync_provider'],'rhubarb')
             self.assertEqual(config['higgs_quantization'],'bf16')
-        local=profiles.profile_config('rtx3080');remote=profiles.profile_config('rtx4090')
-        self.assertEqual((local['tts_provider'],local['conversation_language'],local['llm_gpu_layers'],local['llm_batch_size'],local['llm_ubatch_size']),('kokoro','en',40,64,32))
+        remote=profiles.profile_config('rtx4090')
+        for name in profiles.PROFILES:
+            config=profiles.profile_config(name)
+            self.assertEqual((config['tts_provider'],config['conversation_language'],config['stt_language']),('higgs','cnr','bs'),name)
         self.assertEqual((remote['tts_provider'],remote['conversation_language'],remote['llm_gpu_layers']),('higgs','cnr',32))
 
     def test_switch_roundtrip_backs_up_exact_previous_settings(self):
@@ -54,11 +56,11 @@ class HardwareProfileTests(unittest.TestCase):
         templates={name:(root/f'services/config.{name}.json').read_bytes() for name in profiles.PROFILES}
         # Windows clock resolution must not let rapid switches overwrite backups.
         with patch.object(profiles.time,'time_ns',return_value=123):
-            profiles.select_profile('rtx3080',root)
+            profiles.select_profile('rtx4090-fast',root)
             first=path.read_bytes()
             profiles.select_profile('rtx4090',root)
             second=path.read_bytes()
-            profiles.select_profile('rtx3080',root)
+            profiles.select_profile('rtx4090-fast',root)
         self.assertEqual(path.read_bytes(),first)
         backups=[p.read_bytes() for p in (root/'services/.runtime/config-backups').glob('*.json')]
         self.assertCountEqual(backups,[original,first,second])
@@ -66,18 +68,9 @@ class HardwareProfileTests(unittest.TestCase):
         with self.assertRaises(ValueError):profiles.select_profile('../private',root)
         self.assertEqual(path.read_bytes(),first)
 
-    def test_setup_preserves_3080_config_without_requiring_higgs_reference(self):
-        root=self.fixture();config=profiles.select_profile('rtx3080',root)
-        path=root/'services/config.local.json';before=path.read_bytes()
-        with patch.object(setup,'ROOT',root),patch.object(setup,'gpu_properties',return_value=('RTX 3080',10*1024**3)):
-            result=setup.configure()
-        self.assertEqual(result,config)
-        self.assertEqual(path.read_bytes(),before)
-        self.assertFalse((root/'voices').exists())
-
     def test_fresh_setup_defaults_to_4090_even_on_smaller_gpu(self):
         root=self.higgs_fixture()
-        with patch.object(setup,'ROOT',root),patch.object(setup,'gpu_properties',return_value=('RTX 3080',10*1024**3)):
+        with patch.object(setup,'ROOT',root),patch.object(setup,'gpu_properties',return_value=('10 GB test GPU',10*1024**3)):
             config=setup.configure()
         self.assertEqual((config['hardware_profile'],config['tts_provider'],config['dialogue_model']),('rtx4090','higgs','gemma-q8'))
         self.assertEqual((config['conversation_language'],config['stt_language']),('cnr','bs'))
@@ -123,43 +116,39 @@ class HardwareProfileTests(unittest.TestCase):
         self.assertEqual((config['tts_provider'],config['conversation_language'],config['stt_language']),('higgs','cnr','bs'))
         self.assertEqual(config['hardware_profile'],'rtx4090')
 
-    def test_explicit_3080_profile_is_preserved_on_24gb_gpu(self):
-        root=self.higgs_fixture();profiles.select_profile('rtx3080',root)
-        path=root/'services/config.local.json';before=path.read_bytes()
-        with patch.object(setup,'ROOT',root),patch.object(setup,'gpu_properties',return_value=('RTX 4090',24*1024**3)):
-            config=setup.configure()
-        self.assertEqual((config['hardware_profile'],config['tts_provider'],config['conversation_language']),('rtx3080','kokoro','en'))
-        self.assertEqual(path.read_bytes(),before)
+    def test_retired_profile_or_voice_moves_to_cloned_montenegrin_voices_with_backup(self):
+        for old in ({'hardware_profile':'retired-profile','tts_provider':'retired-voice','conversation_language':'en','stt_language':'en'},
+                    {'tts_provider':'retired-voice','conversation_language':'en'},
+                    {'hardware_profile':'retired-profile','tts_provider':'higgs'}):
+            root=self.higgs_fixture();path=root/'services/config.local.json'
+            path.write_text(json.dumps(old));before=path.read_bytes()
+            with patch.object(setup,'ROOT',root),patch.object(setup,'gpu_properties',return_value=('RTX 4090',24*1024**3)):
+                config=setup.configure();again=setup.configure()
+            self.assertEqual((config['hardware_profile'],config['tts_provider'],config['conversation_language'],config['stt_language']),('rtx4090','higgs','cnr','bs'))
+            self.assertEqual(again,config)
+            self.assertEqual([p.read_bytes() for p in (root/'services/.runtime/config-backups').glob('*.json')],[before])
+
+    def test_saved_4090_profiles_are_left_exactly_as_they_are(self):
+        for name in profiles.PROFILES:
+            root=self.higgs_fixture()
+            with patch.object(setup,'ROOT',root),patch.object(setup,'gpu_properties',return_value=('RTX 4090',24*1024**3)):
+                profiles.select_profile(name,root);config=setup.configure()
+                path=root/'services/config.local.json';before=path.read_bytes();setup.configure()
+            self.assertEqual((config['hardware_profile'],path.read_bytes()),(name,before))
 
     def test_selected_downloads_match_provider_and_exclude_optional_draft(self):
         manifest=json.loads((ROOT/'services/portable-manifest.json').read_text())
-        local=setup.selected_manifest(manifest,profiles.profile_config('rtx3080'))
-        self.assertEqual({m['destination'] for m in local['models']},{'.cache/models/gemma4-12b-qat','.cache/kokoro','.cache/whisper/small.en'})
-        self.assertTrue(any(r['executable'].endswith('cudart64_12.dll') for r in local['runtimes']))
-        self.assertFalse(any(r['executable'].endswith('cudart64_13.dll') for r in local['runtimes']))
         fast=setup.selected_manifest(manifest,profiles.profile_config('rtx4090-fast'))
         self.assertEqual([f['name'] for f in fast['models'][0]['files']],['gemma-4-12b-it-qat-q4_0.gguf'])
         remote=setup.selected_manifest(manifest,profiles.profile_config('rtx4090'))
         self.assertEqual(len(remote['models']),4)
         self.assertEqual([f['name'] for f in remote['models'][0]['files']],['gemma-4-12B-it-Q8_0.gguf'])
-        self.assertFalse(any(m['destination']=='.cache/kokoro' for m in remote['models']))
-
-    def test_doctor_accepts_3080_without_importing_bf16_libraries(self):
-        root=self.fixture();profiles.select_profile('rtx3080',root)
-        game=root/'unity/Builds/Windows/AlexPrototype.exe';game.parent.mkdir(parents=True);game.touch()
-        voice=root/'.cache/kokoro';voice.mkdir(parents=True)
-        for name in ('kokoro-v1.0.onnx','voices-v1.0.bin'):(voice/name).touch()
-        cuda=SimpleNamespace(is_available=lambda:True,get_device_properties=lambda _:SimpleNamespace(name='RTX 3080',total_memory=10*1024**3),
-                             is_bf16_supported=lambda:(_ for _ in ()).throw(AssertionError('BF16 check should be skipped')))
-        with patch.object(setup,'ROOT',root),patch.dict(sys.modules,{'torch':SimpleNamespace(cuda=cuda),
-                'kokoro_onnx':SimpleNamespace(),'faster_whisper':SimpleNamespace(),
-                'torchaudio':None,'transformers':None,'soundfile':None}):
-            setup.doctor(False)
+        self.assertEqual({m['destination'] for m in fast['models'][1:]},{m['destination'] for m in remote['models'][1:]})
 
     def test_doctor_still_rejects_4090_bf16_profile_on_10gb_card(self):
         root=self.fixture();profiles.select_profile('rtx4090',root)
         cuda=SimpleNamespace(is_available=lambda:True,is_bf16_supported=lambda:True,
-                             get_device_properties=lambda _:SimpleNamespace(name='RTX 3080',total_memory=10*1024**3))
+                             get_device_properties=lambda _:SimpleNamespace(name='10 GB test GPU',total_memory=10*1024**3))
         with patch.object(setup,'ROOT',root),patch.dict(sys.modules,{'torch':SimpleNamespace(cuda=cuda),
                 'faster_whisper':SimpleNamespace(),'torchaudio':SimpleNamespace(),'transformers':SimpleNamespace(),
                 'soundfile':SimpleNamespace(info=lambda _:SimpleNamespace(duration=4))}):

@@ -66,82 +66,17 @@ class SpeechReuseTests(unittest.TestCase):
             return '/audio/'+path.name
         return write
 
-    def kokoro(self, **changes):
-        folder=self.root/'.cache/kokoro';folder.mkdir(parents=True,exist_ok=True)
-        for name,content in (('kokoro-v1.0.onnx',b'model-v1'),('voices-v1.0.bin',b'voices-v1')):
-            path=folder/name
-            if not path.exists():path.write_bytes(content)
-        config=dict(self.config,tts_provider='kokoro',tts_model='kokoro',tts_voice='am_michael')
-        config.update(changes)
-        return SpeechReuse(self.root,config,None)
-
-    def test_kokoro_repeated_exact_speech_and_cues_survive_restart_without_higgs_reference(self):
-        reuse=self.kokoro();bridge=self.bridge(reuse)
-        first=dict(self.segment);bridge.prepare_audio_segment(first,'kokoro-first')
-        bridge.speech_reuse=self.kokoro()
-        second=dict(self.segment);bridge.prepare_audio_segment(second,'kokoro-second')
-        self.assertEqual(first['speech_source'],'generated')
-        self.assertEqual(second['speech_source'],'cache')
-        self.assertEqual(second['mouth_cues'],first['mouth_cues'])
-        self.assertEqual((self.root/'kokoro-first.wav').read_bytes(),(self.root/'kokoro-second.wav').read_bytes())
-        self.assertEqual(bridge.synthesize.call_count,1)
-        self.assertEqual(bridge.align_mouth.call_count,1)
-        self.assertEqual(bridge.config['tts_provider'],'kokoro')
-        self.assertFalse((self.root/'voices/reference.wav').exists())
-
-    def test_kokoro_voice_model_bank_and_implementation_settings_invalidate_cache_identity(self):
-        reuse=self.kokoro();old=reuse.key(self.segment)
-        reuse.put(old,audio(),[],'audio_envelope',reuse.alignment_key())
-        self.assertIsNotNone(reuse.lookup(self.segment)[1])
-        for setting in (dict(tts_voice='bm_george'),dict(tts_model='different-model')):
-            changed=self.kokoro(**setting)
-            self.assertNotEqual(old,changed.key(self.segment))
-            self.assertIsNone(changed.lookup(self.segment)[1])
-        for field in (dict(text=self.segment['text']+' More words.'),dict(emotion='sad'),dict(voice_style='gentle'),dict(intensity=.7)):
-            self.assertNotEqual(old,reuse.key(dict(self.segment,**field)))
-            self.assertIsNone(reuse.lookup(dict(self.segment,**field))[1])
-        for name in ('kokoro-v1.0.onnx','voices-v1.0.bin'):
-            previous=self.kokoro().key(self.segment)
-            path=self.root/'.cache/kokoro'/name
-            path.write_bytes(path.read_bytes()+b' changed')
-            # Fingerprints are captured for each service lifetime, matching the
-            # resident model. Restarting after an asset update cannot reuse it.
-            self.assertNotEqual(previous,self.kokoro().key(self.segment))
-            self.assertIsNone(self.kokoro().lookup(self.segment)[1])
-
-    def test_kokoro_aligner_change_keeps_audio_but_recomputes_mouth_cues(self):
-        reuse=self.kokoro();bridge=self.bridge(reuse)
-        executable=self.root/'.tools/rhubarb/Rhubarb-Lip-Sync-1.14.0-Windows/rhubarb.exe'
-        executable.parent.mkdir(parents=True);executable.write_bytes(b'aligner-v1')
-        bridge.prepare_audio_segment(dict(self.segment),'kokoro-before-aligner')
-        executable.write_bytes(b'changed alignment implementation')
-        second=dict(self.segment);bridge.prepare_audio_segment(second,'kokoro-after-aligner')
-        self.assertEqual(second['speech_source'],'cache')
-        self.assertEqual(bridge.synthesize.call_count,1)
-        self.assertEqual(bridge.align_mouth.call_count,2)
-
-    def test_kokoro_never_uses_a_matching_cloned_voice_recording(self):
-        higgs=self.library();higgs_bridge=self.bridge(higgs)
-        higgs_bridge.prepare_audio_segment(dict(self.segment),'recorded-higgs')
-        reuse=self.kokoro();bridge=self.bridge(reuse)
-        self.assertEqual(reuse.recordings,{})
-        self.assertIsNone(reuse.recording(self.segment))
-        segment=dict(self.segment);bridge.prepare_audio_segment(segment,'generated-kokoro')
-        self.assertEqual(segment['speech_source'],'generated')
-        bridge.synthesize.assert_called_once()
-        self.assertNotEqual(higgs.key(self.segment),reuse.key(self.segment))
-
-    def test_kokoro_disabled_cache_does_not_read_existing_hits_or_publish_new_ones(self):
-        reuse=self.kokoro();bridge=self.bridge(reuse)
-        bridge.prepare_audio_segment(dict(self.segment),'cached-kokoro')
-        disabled=self.kokoro(speech_cache_enabled=False)
+    def test_disabled_cache_does_not_read_existing_hits_or_publish_new_ones(self):
+        self.config['recorded_speech_enabled']=False
+        reuse=SpeechReuse(self.root,self.config,self.cast);bridge=self.bridge(reuse)
+        bridge.prepare_audio_segment(dict(self.segment),'cached')
+        disabled=SpeechReuse(self.root,dict(self.config,speech_cache_enabled=False),self.cast)
         bridge.speech_reuse=disabled
-        segment=dict(self.segment);bridge.prepare_audio_segment(segment,'uncached-kokoro')
-        self.assertFalse(disabled.enabled);self.assertFalse(disabled.cache_enabled)
+        segment=dict(self.segment);bridge.prepare_audio_segment(segment,'uncached')
+        self.assertFalse(disabled.cache_enabled)
         self.assertIsNone(disabled.get(disabled.key(self.segment)))
         self.assertEqual(segment['speech_source'],'generated')
         self.assertEqual(bridge.synthesize.call_count,2)
-        self.assertEqual(bridge.align_mouth.call_count,2)
 
     def test_recorded_clip_and_cues_skip_generation_and_second_alignment(self):
         reuse=self.library();bridge=self.bridge(reuse)

@@ -15,11 +15,11 @@ The project brings together character design, local AI, expressive speech and in
 This workspace integrates the upstream **v0.5.1 seated animation** update while
 retaining the local service optimizations. **Start Desktop.cmd** and **Start
 VR.cmd** use the active configuration. Fresh setup defaults to **RTX 4090 /
-Montenegrin / BF16 Higgs cloned voices / Gemma Q8**. Open **Hardware Profiles.cmd**
-to select the separate **RTX 3080 / English / Kokoro / Gemma QAT Q4** profile.
-Close the game before switching; the selector backs up the previous configuration.
+Montenegrin / BF16 Higgs cloned voices / Gemma Q8**. **Hardware Profiles.cmd**
+switches between the two profiles. Close the game before switching; the selector
+backs up the previous configuration.
 
-**RTX 4090 fast** is a third, optional profile with the same characters, language and
+**RTX 4090 fast** is an optional profile with the same characters, language and
 BF16 voices, tuned for shorter waits. See [faster replies](docs/FASTER_REPLIES.md)
 for what changes, the measurements and what still needs checking.
 
@@ -38,10 +38,6 @@ to `logs/exports/`. Desktop/VR supports
 controller-keyboard and physical-keyboard entry. See [session logging](docs/SESSION_LOGGING.md).
 
 The earlier 4090 target package used **Gemma 4 12B Q8_0** with the v0.5.0 player and four assigned cloned voices. See [the 4090 package guide](docs/RTX4090_PACKAGE.md) for that package's optimizations, optional profiles, measurements and unverified 15-second target. The current local installation uses the profiles described above. Historical measurements below describe their original model settings.
-
-## RTX 3080 performance test kit
-
-Run **Test RTX 3080.cmd** for separate dialogue, BF16 cloned-voice and CPU transcription measurements, optional tuning comparisons, and GPU/CPU/RAM monitoring. It supports 10 GB and 12 GB cards and preserves active settings. See [the test guide](docs/RTX3080_TEST_GUIDE.md) for measured baselines, memory limits, optional precision changes and a 20-turn audible latency check. A <=14-second result has not been verified.
 
 ## What works today
 
@@ -116,7 +112,7 @@ This repository contains the game, original model packs, local service, asset pr
 
 ## Speech research status
 
-The expressive game configuration uses **Higgs TTS 3 in BF16** after local Fish, OmniVoice and Higgs auditions. The preferred anger sample uses the full reference, temperature **0.70**, top-p **0.95**, top-k **50**, seed **42**. Temperature 0.60 was closer to the source voice but less angry. Kokoro remains available in the older lightweight configuration. See [live setup](docs/LIVE_EXPRESSIVE_SPEECH.md), [listening results](docs/ALTERNATIVE_TTS_AUDITIONS.md) and [speech research](docs/SPEECH_RESEARCH.md).
+The expressive game configuration uses **Higgs TTS 3 in BF16** after local Fish, OmniVoice and Higgs auditions. The preferred anger sample uses the full reference, temperature **0.70**, top-p **0.95**, top-k **50**, seed **42**. Temperature 0.60 was closer to the source voice but less angry. See [live setup](docs/LIVE_EXPRESSIVE_SPEECH.md), [listening results](docs/ALTERNATIVE_TTS_AUDITIONS.md) and [speech research](docs/SPEECH_RESEARCH.md).
 
 ## Run on this computer
 
@@ -177,7 +173,7 @@ Unity menu **Psychology VR → Build Windows prototype** writes `unity/Builds/Wi
 
 ## Current features and limits
 
-The local configuration is `services/config.local.json`. The default RTX 4090 setup uses **Gemma 4 12B Q8** through llama.cpp on port 8087, resident **Higgs TTS 3 BF16** on port 8766, and **Whisper large-v3-turbo** through faster-whisper on CPU. `services/dialogue-models.json` records the selectable dialogue models. `config.live.example.json` retains the older English/Kokoro baseline; `config.expressive.example.json` describes the expressive pipeline. Use **Setup.cmd** for the current pinned runtime and machine-specific configuration. The bridge binds only to 127.0.0.1:8765. Thinking is disabled both in the model startup configuration and each dialogue request.
+The local configuration is `services/config.local.json`. The default RTX 4090 setup uses **Gemma 4 12B Q8** through llama.cpp on port 8087, resident **Higgs TTS 3 BF16** on port 8766, and **Whisper large-v3-turbo** through faster-whisper on CPU. `services/dialogue-models.json` records the selectable dialogue models. `config.expressive.example.json` describes the expressive pipeline. Use **Setup.cmd** for the current pinned runtime and machine-specific configuration. The bridge binds only to 127.0.0.1:8765. Thinking is disabled both in the model startup configuration and each dialogue request.
 
 `services/config.example.json` is explicitly **scripted test mode** with Windows' built-in voice and no STT. It exists for transport and animation testing; its responses are not AI. To use it, stop live services and run `./tools/launch.ps1 -Scripted -Desktop`.
 

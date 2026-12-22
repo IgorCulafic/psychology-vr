@@ -5,17 +5,16 @@ Fixes a setup regression in v0.6.0. Everything else is unchanged from v0.6.0
 
 ## Fix
 
-v0.6.0 set up every **new** installation with the RTX 3080 development profile:
-the small English **Kokoro** voice, English conversation and English speech
+v0.6.0 set up every **new** installation with a small development profile:
+a generic English voice, English conversation and English speech
 recognition, even on 24 GB cards. On those PCs the patients spoke English with a
-generic voice, or setup failed with a Kokoro error.
+generic voice, or setup failed.
 
 - New installations now choose by GPU memory. **24 GB or more** (the university
   RTX 4090) gets the Higgs cloned voices, Montenegrin conversation and Bosnian
-  speech recognition, as in v0.5.1. Smaller cards keep the RTX 3080 profile,
-  because Higgs needs 24 GB.
+  speech recognition, as in v0.5.1. Higgs needs 24 GB.
 - PCs already set up with v0.6.0 are repaired automatically on the next start:
-  on a 24 GB+ card, the RTX 3080 Kokoro configuration is replaced with the Higgs
+  on a 24 GB+ card, the development configuration is replaced with the Higgs
   Montenegrin settings. The previous file is kept in
   `services/.runtime/config-backups/`.
 

@@ -32,7 +32,7 @@ It does not include the game, Python installation or model weights.
    then Optimization Settings.cmd -> 8 (QAT Q4, BF16 voices, sentence delivery).
 6. Benchmark Responses.cmd measures prepared WAVs. Also test actual audible game replies.
 
-The <=14-second 4090 target is NOT verified. The test machine was an RTX 3080 10 GB.
+The <=14-second 4090 target is NOT verified. The test machine had a smaller 10 GB GPU.
 The source/default package remains Q8. QAT Q4 is an explicitly optional comparison.
 Settings changes create backups under services/.runtime/config-backups.
 '''

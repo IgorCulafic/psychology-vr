@@ -6,7 +6,6 @@ Generated cache files contain audio and timing data, not dialogue metadata.
 import hashlib
 import io
 import json
-from importlib import metadata
 from pathlib import Path
 import unicodedata
 import uuid
@@ -44,8 +43,7 @@ class SpeechReuse:
         self.root = Path(root).resolve()
         self.config = config
         self.cast = cast
-        self.enabled = config.get('tts_provider') == 'higgs' or (
-            config.get('tts_provider') == 'kokoro' and config.get('speech_cache_enabled', False))
+        self.enabled = config.get('tts_provider') == 'higgs'
         self.cache_enabled = self.enabled and config.get('speech_cache_enabled', False)
         self.directory = self.root / 'services/.runtime/speech-cache'
         self.limit = config.get('speech_cache_max_mib', 256)
@@ -82,23 +80,15 @@ class SpeechReuse:
             fingerprints = []
             # Content hashes for generation code/config; file identity for large
             # pinned weights avoids rereading gigabytes on every service launch.
-            if self.config.get('tts_provider') == 'kokoro':
-                paths = [self.root / name for name in ('services/alex_service.py', 'services/speech_reuse.py',
-                    '.cache/kokoro/kokoro-v1.0.onnx', '.cache/kokoro/voices-v1.0.bin')]
-                for package in ('kokoro-onnx', 'onnxruntime', 'phonemizer', 'espeakng-loader'):
-                    try:version = metadata.version(package)
-                    except metadata.PackageNotFoundError:version = None
-                    fingerprints.append([package, version])
-            else:
-                names = ['services/higgs_service.py', 'services/performance_contract.py',
-                    'services/speech_audio.py', 'services/speech_language.py', 'services/higgs_decode.py',
-                    'services/higgs_graph.py']
-                model = (self.root / self.config.get('higgs_model', '.cache/higgs-transformers')).resolve()
-                codec = self.root / '.cache/higgs-audio-v2-tokenizer'
-                paths = [self.root / n for n in names]
-                for directory in (model, codec):
-                    if directory.is_dir():
-                        paths.extend(p for p in directory.iterdir() if p.is_file())
+            names = ['services/higgs_service.py', 'services/performance_contract.py',
+                'services/speech_audio.py', 'services/speech_language.py', 'services/higgs_decode.py',
+                'services/higgs_graph.py']
+            model = (self.root / self.config.get('higgs_model', '.cache/higgs-transformers')).resolve()
+            codec = self.root / '.cache/higgs-audio-v2-tokenizer'
+            paths = [self.root / n for n in names]
+            for directory in (model, codec):
+                if directory.is_dir():
+                    paths.extend(p for p in directory.iterdir() if p.is_file())
             for path in sorted(paths):
                 if path.is_file():
                     stat = path.stat()
@@ -109,12 +99,6 @@ class SpeechReuse:
 
     def key(self, segment, use_recording=True):
         scenario = segment.get('scenario_id')
-        if self.config.get('tts_provider') == 'kokoro':
-            # Match the bridge's local Kokoro synthesis parameters exactly.
-            # This namespace never resolves a cloned-voice recipe or recording.
-            return digest(['generated-kokoro-v1', self.engine(), self.config.get('tts_model', 'kokoro'),
-                self.config.get('tts_voice'), 'en-us', .95, scenario, segment['text'],
-                segment['emotion'], segment.get('voice_style'), segment.get('intensity')])
         clip = self.recording(segment) if use_recording else None
         if clip:
             return digest(['recorded-v1', scenario, clip['speaker'], segment['emotion'],

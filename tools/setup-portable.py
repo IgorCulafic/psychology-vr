@@ -34,6 +34,9 @@ def gpu_properties():
     return properties.name,properties.total_memory
 
 
+SPEECH_PROVIDERS=('higgs','windows','api','none')
+
+
 def selected_manifest(manifest,config):
     selected=copy.deepcopy(manifest)
     runtime_profile=config.get('llm_runtime_profile')
@@ -58,10 +61,6 @@ def selected_manifest(manifest,config):
             speech=config.get('tts_provider','higgs')
             if speech!='higgs':
                 selected['models']=[m for m in selected['models'] if not m['destination'].startswith('.cache/higgs')]
-            if speech=='kokoro':
-                voice=next((m for m in selected.get('auxiliary_models',[]) if m['destination']=='.cache/kokoro'),None)
-                if voice is None:raise RuntimeError('Kokoro downloads are missing from the setup manifest.')
-                selected['models'].append(copy.deepcopy(voice))
             transcription=config.get('stt_provider','faster-whisper')
             stt_path=config.get('stt_model','.cache/whisper/large-v3-turbo')
             selected['models']=[m for m in selected['models'] if not m['destination'].startswith('.cache/whisper/') or
@@ -137,9 +136,14 @@ def configure(preset=None,model=None):
     if not isinstance(existing,dict):
         raise RuntimeError('services/config.local.json must contain a JSON object. Rename it to keep a backup, then rerun Setup.cmd.')
     profile=existing.get('hardware_profile')
-    if original is None:
+    replaced=original is not None and (profile not in (None,'rtx4090','rtx4090-fast') or existing.get('tts_provider','higgs') not in SPEECH_PROVIDERS)
+    if replaced:
+        # A profile or voice that this version no longer has. Start again from the default cloned voices; the old file is backed up below.
+        print('The saved profile or voice is no longer available. Switching to the RTX 4090 profile with the cloned Montenegrin voices.',flush=True)
+        existing={}
+    if original is None or replaced:
         candidates=['config.rtx4090.json']
-    elif profile in ('rtx3080','rtx4090','rtx4090-fast'):
+    elif profile in ('rtx4090','rtx4090-fast'):
         candidates=[f'config.{profile}.json','config.rtx4090.example.json','config.expressive.example.json']
     else:
         # Existing configs predating hardware profiles retain their tuned behaviour.
@@ -213,14 +217,8 @@ def doctor(check_runtime=True,check_model_files=True):
         if precision=='bf16' and not torch.cuda.is_bf16_supported():raise RuntimeError('This GPU does not support the selected BF16 voice.')
         if precision in ('int8','nf4'):
             import bitsandbytes
-        if properties.total_memory<23*1024**3:raise RuntimeError('The cloned-voice profile requires an NVIDIA GPU with at least 24 GB VRAM. Choose the RTX 3080 profile in Hardware Profiles.cmd on this PC.')
+        if properties.total_memory<23*1024**3:raise RuntimeError('The cloned-voice profile requires an NVIDIA GPU with at least 24 GB VRAM.')
         speech+=' '+precision
-    elif speech=='kokoro':
-        import kokoro_onnx
-        if properties.total_memory<9*1024**3:raise RuntimeError('The RTX 3080 profile requires an NVIDIA GPU with at least 10 GB VRAM.')
-        if check_model_files:
-            for name in ('kokoro-v1.0.onnx','voices-v1.0.bin'):
-                if not (ROOT/'.cache/kokoro'/name).is_file():raise RuntimeError('Kokoro voice files are missing; run Setup.cmd.')
     print(f'GPU: {properties.name}, {properties.total_memory/1024**3:.1f} GB; speech: {speech}',flush=True)
     if not (ROOT/'unity/Builds/Windows/AlexPrototype.exe').is_file():
         raise RuntimeError('Built game missing. Download the Windows release ZIP, not GitHub Source code.zip.')
