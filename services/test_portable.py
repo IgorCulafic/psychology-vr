@@ -73,6 +73,39 @@ class PortableTests(unittest.TestCase):
                 self.assertEqual(config['higgs_quantization'],'bf16')
                 self.assertEqual(config['conversation_language'],'cnr')
 
+    def test_chosen_model_uses_its_own_layers_under_a_hardware_preset(self):
+        catalog={'models':[dict(id='gemma',label='Gemma',model_path='gemma.gguf',gpu_layers=99)]}
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder);(root/'services').mkdir();(root/'voices').mkdir()
+            (root/'services/config.expressive.example.json').write_text('{"tts_provider":"higgs"}')
+            (root/'services/dialogue-models.json').write_text(json.dumps(catalog))
+            (root/'voices/reference.wav').write_bytes(b'audio')
+            (root/'voices/reference.json').write_text('{"text":"Reference words."}')
+            path=root/'services/config.local.json'
+            with patch.object(setup,'ROOT',root),patch.object(setup,'gpu_properties',return_value=('RTX 4090',24*1024**3)):
+                path.write_text(json.dumps(dict(hardware_preset='auto',dialogue_model='gemma',llm_gpu_layers=32)))
+                self.assertEqual(setup.configure()['llm_gpu_layers'],99)
+                # Without a preset, a deliberately chosen layer count stays.
+                path.write_text(json.dumps(dict(dialogue_model='gemma',llm_gpu_layers=40)))
+                self.assertEqual(setup.configure()['llm_gpu_layers'],40)
+
+    def test_fast_profile_leaves_sentence_by_sentence_speech(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root=Path(folder);(root/'services').mkdir();(root/'voices').mkdir()
+            (root/'services/config.rtx4090-fast.json').write_text('{"tts_provider":"higgs","higgs_sentence_streaming":false,"higgs_continuous_streaming":true}')
+            (root/'voices/reference.wav').write_bytes(b'audio')
+            (root/'voices/reference.json').write_text('{"text":"Reference words."}')
+            path=root/'services/config.local.json'
+            with patch.object(setup,'ROOT',root):
+                path.write_text('{"hardware_profile":"rtx4090-fast","higgs_sentence_streaming":true}')
+                config=setup.configure()
+                self.assertEqual((config['higgs_sentence_streaming'],config['higgs_continuous_streaming']),(False,True))
+                # A choice made after the update is kept.
+                config.update(higgs_sentence_streaming=True,higgs_continuous_streaming=False)
+                path.write_text(json.dumps(config))
+                config=setup.configure()
+                self.assertEqual((config['higgs_sentence_streaming'],config['higgs_continuous_streaming']),(True,False))
+
     def test_partial_config_gets_missing_defaults_and_exact_backup(self):
         with tempfile.TemporaryDirectory() as folder:
             root=Path(folder);(root/'services').mkdir();(root/'voices').mkdir()

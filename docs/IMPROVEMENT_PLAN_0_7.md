@@ -74,7 +74,8 @@ Not done:
 | Menu, descriptions, name prompt, room, colour styles, skin and player hands | Passed |
 | Drawing load at 2600 x 2600 per eye, RTX 5090 | 11.1 ms per frame before and after; GPU use 32% to 34%, memory +134 MB. Measured before step 7 |
 | Memory after step 7 | Graphics memory unchanged (909 to 913 MB); main memory about 480 MB lower. One run each |
-| Frame rate after step 7 | Not measured yet |
+| Frame rate after step 7, High, 2600 x 2600 per eye, RTX 5090 | Both versions usually hold the 90 per second target. GPU use in the quieter runs: 41% to 43% before, 41% to 48% after. Approximate: other programs were using the card, and disturbed runs of both versions reached 85% or more |
+| Low and Ultra in the same test | GPU use 28% and 52%, one run each. The test fixes resolution and edge smoothing, so the real difference is larger |
 
 Needs a person with the headset: comfort, reach, controller feel, writing by hand,
 dictating a note with the real speech service, and a steady frame rate on the

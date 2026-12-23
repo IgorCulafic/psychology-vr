@@ -54,6 +54,7 @@
   "higgs_fast_decode": false,
   "llm_ordinary_word_limit": null,
   "higgs_sentence_streaming": false,
+  "higgs_continuous_streaming": false,
   "stt_beam_size": 5,
   "higgs_release_unused_vram": false,
   "hardware_profile": "rtx4090",

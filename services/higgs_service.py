@@ -4,9 +4,12 @@ Uses the already-auditioned, pinned local Transformers port and private full ref
 The HTTP caller sends validated directions, never paths or arbitrary synthesis tags.
 """
 import argparse
+import base64
 import io
 import json
 import os
+import select
+import socket
 from pathlib import Path
 import threading
 import time
@@ -95,12 +98,18 @@ class HiggsVoice:
                           'attention':getattr(self.model.model.config,'_attn_implementation',None),
                           'allocated_mib':round(torch.cuda.memory_allocated()/1024**2)}), flush=True)
 
-    def synthesize(self, segment, scenario_id=None):
+    def synthesize_stream(self, segment, scenario_id, emit, cancelled=lambda: False):
+        """One continuous performance; emit(text, wav, final) gets each part as it is ready."""
+        return self.synthesize(segment, scenario_id, emit, cancelled)
+
+    def synthesize(self, segment, scenario_id=None, emit=None, cancelled=lambda: False):
         import numpy as np
         import soundfile as sf
         from speech_audio import checked_synthesis, speech_seconds_limit
+        from speech_stream import level_limit
         # Fail fast instead of allowing timed-out clients to queue hours of GPU work.
-        if not self.lock.acquire(blocking=False):
+        # A stopped reply ends within a fraction of a second, so the next one may wait for it.
+        if not (self.lock.acquire(timeout=5) if emit else self.lock.acquire(blocking=False)):
             raise BlockingIOError('Speech worker is busy; retry when the current reply finishes')
         try:
             torch = self.torch
@@ -110,6 +119,7 @@ class HiggsVoice:
             if prepared is not None:
                 print(json.dumps({'event':'prepared_opening','scenario_id':scenario_id,
                     'emotion':segment['emotion'],'generation_seconds':0}),flush=True)
+                if emit:emit(segment['text'], prepared, True)
                 return prepared
             recipe = self.voice_cast.resolve(scenario_id, segment) if scenario_id is not None else None
             codes, transcript = self.reference_codes, self.reference_text
@@ -124,7 +134,11 @@ class HiggsVoice:
                             torch.from_numpy(reference.mean(axis=1)), rate).cpu()
                 codes = self.reference_cache[cache_key]
                 transcript = recipe['reference_text']
-            def render(part, retry):
+            def wav(samples):
+                output = io.BytesIO()
+                sf.write(output, level_limit(samples, self.rate), self.rate, format='WAV', subtype='PCM_16')
+                return output.getvalue()
+            def render(part, retry, progress=None):
                 seed = recipe['retry_seed' if retry else 'seed'] if recipe else 43 if retry else 42
                 torch.manual_seed(seed)
                 torch.cuda.manual_seed_all(seed)
@@ -142,7 +156,7 @@ class HiggsVoice:
                         reference_codes=codes, reference_text=transcript,
                         temperature=temperature, top_p=recipe['top_p'] if recipe else .95,
                         top_k=recipe['top_k'] if recipe else 50,
-                        max_new_tokens=frames).numpy()
+                        max_new_tokens=frames, **({'progress':progress} if progress else {})).numpy()
                     if decoder:
                         print(json.dumps({'event':'speech_decode', **decoder.last_metrics}),flush=True)
                     if frames < allowed and len(result) >= (frames - 8) * self.rate // 25:
@@ -150,6 +164,9 @@ class HiggsVoice:
                         print(json.dumps({'event':'speech_runaway','frames':frames}),flush=True)
                         return np.zeros(0, dtype='float32')
                     return result
+            if emit:
+                self.stream_parts(segment, recipe, (codes, transcript), render, wav, emit, start, scenario_id, cancelled)
+                return None
             if recipe and recipe['mode']=='sentences':
                 from streaming_turns import sentence_segments
                 clips=[];reports=[]
@@ -183,6 +200,57 @@ class HiggsVoice:
                     self.torch.cuda.empty_cache()
             finally:
                 self.lock.release()
+
+    def stream_parts(self, segment, recipe, reference, render, wav, emit, start, scenario_id, cancelled):
+        import numpy as np
+        from speech_audio import audio_quality, checked_synthesis
+        from speech_stream import PartCutter, soften
+        decoder = getattr(self, 'decoder', None)
+        sizes = []
+        def publish(text, samples, final=False):
+            sizes.append(round(len(samples)/self.rate, 3))
+            if len(sizes) == 1:
+                publish.first = round(time.perf_counter()-start, 3)
+            emit(text, wav(soften(samples, self.rate, len(sizes) > 1, not final)), final)
+        speed = self.speaking_rate(recipe, reference)
+        text, take = segment['text'], 0
+        while True:
+            # A failed take keeps what was already handed over. The missing words get one more
+            # take with the other seed, also in parts; after that, the ordinary checked path.
+            cutter = PartCutter(text, speed, self.rate, decoder.decode_rows if decoder else None, publish)
+            def progress(rows):
+                if len(rows) % 8 == 0 and cancelled():
+                    raise ConnectionAbortedError('Reply stopped')
+                return cutter.frames(rows)
+            clip = np.asarray(render(dict(segment, text=text), take > 0, progress if decoder else None),
+                              dtype=np.float32).reshape(-1)
+            remaining = cutter.finish(clip)
+            text = cutter.rest().strip()
+            if not cutter.lost and audio_quality(remaining, self.rate)['ok']:
+                break
+            take += 1
+            print(json.dumps({'event':'speech_regenerated', 'after_parts':len(sizes), 'take':take}), flush=True)
+            if take == 2 or not decoder:
+                remaining, _ = checked_synthesis(dict(segment, text=text), render, self.rate)
+                break
+        publish(text, remaining, True)
+        print(json.dumps({'event':'speech', 'emotion':segment['emotion'], 'scenario_id':scenario_id,
+            'speaker':recipe['speaker'] if recipe else 'shared',
+            'preset':recipe.get('source_preset') if recipe else None, 'mode':'continuous',
+            'characters':len(segment['text']), 'audio_seconds':round(sum(sizes),3), 'part_seconds':sizes,
+            'first_part_seconds':publish.first,
+            'generation_seconds':round(time.perf_counter()-start,3)}), flush=True)
+
+    def speaking_rate(self, recipe, reference):
+        """Characters per second of this mood's recording; a first guess for where words end."""
+        import soundfile as sf
+        from speech_stream import reference_rate
+        rates = self.__dict__.setdefault('speaking_rates', {})
+        name = recipe['reference'] if recipe else self.config.get('higgs_reference', 'voices/reference.wav')
+        if name not in rates:
+            audio, rate = sf.read(ROOT / name, dtype='float32', always_2d=True)
+            rates[name] = reference_rate(reference[1], audio.mean(axis=1), rate)
+        return rates[name]
 
     def prepare_openings(self):
         """Warm kernels/references before play; only cache fixed character lines.
@@ -234,6 +302,36 @@ def make_handler(voice):
             except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
                 pass
 
+        def stream(self, segment, scenario):
+            """One JSON line per part. The connection closes after the last one."""
+            opened = []
+            def line(value):
+                if not opened:
+                    opened.append(True)
+                    self.send_response(200)
+                    self.send_header('Content-Type', 'application/x-ndjson')
+                    self.end_headers()
+                self.wfile.write(json.dumps(value).encode()+b'\n')
+                self.wfile.flush()
+            def emit(text, audio, final):
+                line({'text':text, 'audio':base64.b64encode(audio).decode(), 'final':final})
+            def cancelled():
+                # The bridge sends nothing after its request; readable means that it hung up.
+                try:
+                    return bool(select.select([self.connection], [], [], 0)[0]) and not self.connection.recv(1, socket.MSG_PEEK)
+                except OSError:
+                    return True
+            try:
+                voice.synthesize_stream(segment, scenario, emit, cancelled)
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                # The reply was stopped. Generation ends here instead of finishing unheard speech.
+                print(json.dumps({'event':'speech_cancelled'}), flush=True)
+            except Exception as exc:
+                if not opened:
+                    raise
+                print('Higgs failure: '+type(exc).__name__, flush=True)
+                line({'error':'Higgs generation failed: '+type(exc).__name__})
+
         def do_GET(self):
             if self.path == '/health':
                 from inference_runtime import config_signature
@@ -250,7 +348,7 @@ def make_handler(voice):
         def do_POST(self):
             if self.headers.get('Origin'):
                 return self.respond(403, {'error':'Browser origins are not accepted'})
-            if self.path != '/synthesize':
+            if self.path not in ('/synthesize', '/synthesize_stream'):
                 return self.respond(404, {'error':'Not found'})
             try:
                 size = int(self.headers.get('Content-Length', '0'))
@@ -264,6 +362,9 @@ def make_handler(voice):
                     scenario=body['scenario_id']
                     if not isinstance(scenario,str) or scenario not in voice.voice_cast.scenarios:
                         raise ContractError('Unknown voice scenario')
+                if self.path == '/synthesize_stream':
+                    return self.stream(segment, body.get('scenario_id'))
+                if 'scenario_id' in body:
                     result=voice.synthesize(segment,scenario)
                 else:result=voice.synthesize(segment)
                 self.respond(200, result, 'audio/wav')

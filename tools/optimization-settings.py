@@ -8,7 +8,7 @@ ROOT=Path(__file__).resolve().parents[1]
 PROFILES={
     'quality':dict(higgs_quantization='bf16',higgs_allow_quantized_cast=False,llm_gpu_layers=32,
                    llm_batch_size=256,llm_ubatch_size=128,llm_mtp=False,
-                   llm_ordinary_word_limit=None,stt_beam_size=5,higgs_fast_decode=False,higgs_sentence_streaming=False,
+                   llm_ordinary_word_limit=None,stt_beam_size=5,higgs_fast_decode=False,higgs_sentence_streaming=False,higgs_continuous_streaming=False,
                    higgs_release_unused_vram=False,llm_cache_slots=True),
     'fast-clone':dict(higgs_quantization='nf4',higgs_allow_quantized_cast=True,llm_gpu_layers=99,
                      llm_batch_size=512,llm_ubatch_size=256,llm_mtp=False),
@@ -23,7 +23,7 @@ PROFILES={
         llm_cache_slots=True,llm_stable_prefix=True,llm_compact_delivery=True,
         llm_short_replies=True,llm_ordinary_word_limit=18,llm_max_tokens=384,
         llm_flash_attention=True,llm_kv_cache_type='q8_0',
-        higgs_fast_decode=True,higgs_sentence_streaming=True,stt_beam_size=1,
+        higgs_fast_decode=True,higgs_sentence_streaming=True,higgs_continuous_streaming=False,stt_beam_size=1,
         speech_cache_enabled=True,recorded_speech_enabled=True,
         tts_provider='higgs',conversation_language='cnr',
         stt_provider='faster-whisper',stt_model='.cache/whisper/large-v3-turbo',
@@ -32,8 +32,9 @@ PROFILES={
         stt_condition_on_previous_text=False),
     'audio-envelope':dict(lip_sync_provider='audio_envelope'),
     'rhubarb':dict(lip_sync_provider='rhubarb'),
-    'sentence-start':dict(higgs_sentence_streaming=True),
-    'approved-phrasing':dict(higgs_sentence_streaming=False),
+    'sentence-start':dict(higgs_sentence_streaming=True,higgs_continuous_streaming=False),
+    'approved-phrasing':dict(higgs_sentence_streaming=False,higgs_continuous_streaming=False),
+    'early-start':dict(higgs_sentence_streaming=False,higgs_continuous_streaming=True),
 }
 PROFILES['q8-gpu-bf16']=dict(PROFILES['latency-bf16'],llm_batch_size=128,llm_ubatch_size=64,
     llm_cache_slots=False,higgs_release_unused_vram=True,llm_context_tokens=4096)

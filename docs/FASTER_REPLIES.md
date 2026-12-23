@@ -22,7 +22,11 @@ is ready to play.
 | Settings | Replies | Median | Range |
 |---|---:|---:|---:|
 | As installed on that PC: Gemma Q4 with 32 layers on the GPU | 4 | 34.1 s | 28.9-87.7 s |
-| RTX 4090 fast | 8 | **5.6 s** | 4.6-6.3 s |
+| RTX 4090 fast, speech made sentence by sentence (until 23 December) | 12 | 5.9 s | 4.6-6.6 s |
+| RTX 4090 fast, speech in one go (now) | 32 | **5.3 s** | 4.2-11.3 s |
+
+The 11.3-second reply was a dialogue answer that took 7.8 s instead of about 3.5 s. This happened
+about once in 30 replies, with speech playing no part in it.
 
 Speech recognition comes on top: a 6-second recording took 5.4 s before and 3.0 s now.
 
@@ -39,11 +43,38 @@ had one 20-second reply, caused by a lip-sync stall; the lip-sync change below w
 |---|---|---|
 | Whole dialogue model on the GPU (Gemma QAT Q4, all layers) | Text on the 4090: 14.9 s to 3.2 s | Fast profile |
 | Recorded voice step (`higgs_graph_decode`) | Voice steps on the RTX 5090 PC: about 21 to 71 per second; 25 are needed for real time | Fast profile |
-| Speech starts after the first sentence (`higgs_sentence_streaming`) | First words sooner; short pauses between sentences are possible | Fast profile |
+| The whole reply is spoken in one go and handed over at its pauses (`higgs_continuous_streaming`) | First words sooner, with the approved flow; see below | Fast profile |
 | Full speed for hidden programs (`request_full_speed`) | Windows no longer slows the AI programs down | Fast profile |
 | Lip sync limited to 5 s (`lip_sync_timeout_seconds`) | One stall of 10.7 s was seen while the PC was busy; the mouth then follows the loudness of the voice for that clip | Fast profile |
 | Unused GPU memory returned after each clip (`higgs_release_unused_vram`) | About 1 GB less GPU memory, no slower | Fast profile |
 | Clips that never end are stopped early | Avoids the longest waits; see below | All cloned-voice profiles |
+
+### One performance, handed over in parts
+
+The first version of this profile made every sentence separately. The voice started afresh each
+time, and the pitch jumped: people heard it as a different voice after each sentence. Now the
+model speaks the whole reply once. While it is still speaking, `services/speech_stream.py`
+finds pauses in the finished audio and hands over the part before each pause.
+
+| 12 replies, 36 sentence changes | Whole reply | Sentence by sentence | One go, in parts |
+|---|---:|---:|---:|
+| Pitch rise at a new sentence, semitones | 1.93 | 3.11 | 1.94 |
+| Pause between sentences | 0.57 s | 0.36 s | 0.57 s |
+| Difference in tone between sentences | 34.3 | 40.4 | 34.3 |
+
+- The parts joined together are the same audio as the whole reply. Only loud peaks differ: they are
+  lowered on their own instead of turning the whole reply down.
+- Late parts on the 4090: 4 of 84 joins waited more than 0.3 s, at most 1.1 s. Sentence by sentence
+  it was 4 of 14, at most 1.7 s. A slow moment on the PC can still cause a longer wait.
+- The game adds about 0.1 s of silence when it starts the next clip. The same amount is taken out
+  of the pause before that clip.
+- The worker does not know exactly which words a part contains. It judges from the pauses, the
+  punctuation and the speaking speed. On 32 replies it had not been tuned on, about 1 join in 10 put some words,
+  usually one to six, in the neighbouring part. The speech is right; the subtitle changes early or late,
+  and the record of an interrupted reply can be wrong by those words.
+- If the voice falls silent for 2.4 s in the middle, the parts already handed over stay and only the
+  missing words are made again.
+- Only the recorded voice step (below) is fast enough for this to help much.
 
 ### Recorded voice step
 
@@ -68,11 +99,10 @@ In a separate test of 96 clips per method, neither the ordinary nor the recorded
 
 ## Still to check
 
-- **Listen to all four clients.** The voices were approved speaking whole replies. Sentence by
-  sentence, the flow between sentences can differ. To return to whole replies, choose
-  **12** in **Optimization Settings.cmd**; on the RTX 5090 PC that raised the
-  median from 5.7 s to 8.4 s.
-- **Pauses between sentences.** Predicted extra waiting on the 4090 was 0-2.8 s per reply.
+- **Listen to all four clients** in the game. To wait for each whole reply instead, choose **12** in
+  **Optimization Settings.cmd**; **14** returns to this method.
+- **Replies that change mood halfway.** The second mood uses another recording of the same person,
+  so a change of voice there is expected. It has not been measured.
 - **Montenegrin quality of Q4 compared with Q8**, judged by a fluent speaker.
 - **A session in the headset on the 4090. Memory will be tight.** The AI programs and
   desktop used 19.7 GB there. On the RTX 5090 PC the game added up to 4.1 GB at 2400 x 2400 per

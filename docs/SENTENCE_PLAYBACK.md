@@ -1,5 +1,9 @@
 # Sentence playback and delivery refinement
 
+> **23 December 2026:** the RTX 4090 fast profile no longer makes each sentence separately. The reply
+> is spoken in one go and handed over at its pauses; see [FASTER_REPLIES.md](FASTER_REPLIES.md).
+> Playback, acknowledgements and history below work the same way, with a part in place of a sentence.
+
 21 September 2026. The Windows player uses sentence delivery when the bridge
 advertises `sentence_streaming`. The existing text tester and recorded auditions
 keep their compatible whole-response endpoint.

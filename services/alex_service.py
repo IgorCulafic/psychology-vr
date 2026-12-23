@@ -17,6 +17,7 @@ import urllib.request
 import urllib.parse
 import uuid
 import wave
+from contextlib import closing
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -519,10 +520,72 @@ class Bridge(StreamingTurns):
             raise ContractError('Unsupported speech provider')
         return '/audio/' + path.name
 
-    def prepare_audio_segment(self, segment, audio_id, ensure_current=None):
+    def continuous_parts(self, segment):
+        """Parts of one uninterrupted performance, each as soon as the worker has it.
+
+        The worker cuts only inside pauses, so playing the parts in order gives the
+        whole-reply delivery. Closing this generator also stops the worker.
+        """
+        body = {'segment': {k: segment[k] for k in FIELDS}}
+        if segment.get('scenario_id') is not None and self.voice_cast.scenarios:
+            body['scenario_id'] = segment['scenario_id']
+        url = self.config.get('higgs_url', 'http://127.0.0.1:8766/synthesize') + '_stream'
+        request = urllib.request.Request(url, data=json.dumps(body).encode(), headers={'Content-Type': 'application/json'})
+        with urllib.request.urlopen(request, timeout=self.config.get('tts_timeout_seconds', 120)) as response:
+            while True:
+                line = response.readline(7_000_001)
+                if not line.endswith(b'\n'):
+                    raise ContractError('Speech stream ended early')
+                part = json.loads(line)
+                if 'error' in part:
+                    raise ContractError(part['error'])
+                audio = base64.b64decode(part['audio'], validate=True)
+                with wave.open(io.BytesIO(audio)) as wav:
+                    if wav.getnchannels() != 1 or wav.getsampwidth() != 2 or not .02 <= wav.getnframes()/wav.getframerate() <= 45:
+                        raise ContractError('Invalid Higgs audio')
+                yield part['text'], audio, bool(part['final'])
+                if part['final']:
+                    return
+
+    def spoken_segments(self, segments, scenario, stream):
+        """(segment, finished audio or None). None means that it still has to be made."""
+        continuous = (stream and self.config['tts_provider'] == 'higgs' and
+                      self.config.get('higgs_continuous_streaming', False))
+        if continuous:
+            from speech_stream import continuous_part, trim_start, join_wavs
+        for segment in segments:
+            # Routing comes from the selected session, never model output.
+            segment['scenario_id'] = scenario
+            if not continuous:
+                yield segment, None
+                continue
+            reuse = self.speech_reuse
+            key = asset = None
+            if reuse.enabled:
+                try:
+                    key, asset = reuse.lookup(segment)
+                except (OSError, ValueError, TypeError):
+                    key = None
+            if asset:
+                yield segment, None
+                continue
+            made = []
+            parts = self.continuous_parts(segment)
+            try:
+                for text, audio, final in parts:
+                    made.append(audio)
+                    yield continuous_part(segment, text, len(made) == 1, final), (
+                        audio if len(made) == 1 else trim_start(audio))
+            finally:
+                parts.close()
+            if key:
+                reuse.put(key, join_wavs(made), [], 'pending', None)
+
+    def prepare_audio_segment(self, segment, audio_id, ensure_current=None, audio=None):
         """Reuse exact speech and cues without skipping dialogue/state validation."""
         reuse = self.speech_reuse
-        enabled = reuse.enabled and (reuse.cache_enabled or bool(reuse.recordings))
+        # A part of a continuous performance must not be filed as a separate line.
+        enabled = audio is None and reuse.enabled and (reuse.cache_enabled or bool(reuse.recordings))
         started = time.perf_counter()
         try:
             key, asset = reuse.lookup(segment) if enabled else (None, None)
@@ -535,6 +598,10 @@ class Bridge(StreamingTurns):
             path.write_bytes(asset['audio'])
             segment['audio_url'] = '/audio/' + path.name
             segment['speech_source'] = asset['source']
+        elif audio is not None:
+            path.write_bytes(audio)
+            segment['audio_url'] = '/audio/' + path.name
+            segment['speech_source'] = 'generated'
         else:
             segment['audio_url'] = self.synthesize(segment, audio_id)
             segment['speech_source'] = 'generated'
@@ -652,16 +719,21 @@ class Bridge(StreamingTurns):
             generation_ms = round((time.perf_counter() - started) * 1000)
             turn_id = stream['turn_id'] if stream else uuid.uuid4().hex
             speech_ms = alignment_ms = 0
-            with self.speech_lock:
-                for i, segment in enumerate(segments):
+            # Leaving early, for example after Stop reply, also closes the speech stream.
+            with self.speech_lock, closing(self.spoken_segments(segments, session.scenario_id, stream)) as source:
+                segments = []
+                waited = time.perf_counter()
+                for i, (segment, audio_data) in enumerate(source):
+                    received_ms = round((time.perf_counter() - waited) * 1000)
                     self.assert_current(key, generation)
+                    segments.append(segment)
                     audio_id = uuid.uuid4().hex
                     created_files.append(self.runtime / (audio_id + '.wav'))
                     segment['segment_id'] = f'{turn_id}-{i}'
-                    # Routing comes from the selected session, never model output.
-                    segment['scenario_id'] = session.scenario_id
                     speech_time, alignment_time = self.prepare_audio_segment(segment, audio_id,
-                        lambda: self.assert_current(key,generation))
+                        lambda: self.assert_current(key,generation), audio_data)
+                    if audio_data is not None:
+                        speech_time += received_ms
                     speech_ms += speech_time
                     alignment_ms += alignment_time
                     if stream:
@@ -676,6 +748,7 @@ class Bridge(StreamingTurns):
                             journal.append('segment_ready',turn_id=turn_id,index=i,segment=segment,ready_ms=elapsed)
                             stream['segments'].append(dict(segment))
                             if stream['first_audio_ms'] is None:stream['first_audio_ms']=elapsed
+                    waited = time.perf_counter()
             self.assert_current(key, generation)
             with self.lock:
                 self.assert_current(key, generation)

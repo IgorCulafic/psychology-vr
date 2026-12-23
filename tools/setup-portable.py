@@ -161,6 +161,8 @@ def configure(preset=None,model=None):
     # v0.6: Montenegrin speech recognition uses Bosnian. Older installs copied the
     # template's Serbian default into their own config, so migrate that value.
     if config.get('conversation_language')=='cnr' and config.get('stt_language')=='sr':config['stt_language']='bs'
+    # Sentence-by-sentence speech made the pitch jump. The fast profile no longer uses it.
+    if profile=='rtx4090-fast' and 'higgs_continuous_streaming' not in existing:config['higgs_sentence_streaming']=False
     for key,value in portable_paths.items():
         if config[key] is None or (isinstance(config[key],str) and not config[key].strip()):config[key]=value
         if not isinstance(config[key],str):raise RuntimeError(f'{key} in services/config.local.json must be a file path.')
@@ -185,7 +187,9 @@ def configure(preset=None,model=None):
         choice=next((m for m in catalog if m['id']==config['dialogue_model']),None)
         if choice is None:raise RuntimeError('Unknown dialogue_model in configuration.')
         config['llm_model_path']=choice['model_path']
-        if model is not None or 'llm_gpu_layers' not in config:
+        # A hardware preset's layer count belongs to that preset's own, larger model.
+        # Keeping it here once ran Gemma with 32 of its layers on the GPU: 15 s per reply instead of 3 s.
+        if model is not None or config.get('hardware_preset') or 'llm_gpu_layers' not in config:
             config['llm_gpu_layers']=choice['gpu_layers']
         print(f"Dialogue selection: {choice['label']} ({config['llm_gpu_layers']} GPU layers); speech precision unchanged.",flush=True)
     if original is None or config!=existing:

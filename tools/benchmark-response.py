@@ -48,7 +48,7 @@ def benchmark(config,output,turns=8,audio=None,target_seconds=14):
     report=dict(samples=[],target_seconds=target_seconds,includes_stt=audio is not None,
         includes_playback=False,end_to_end_target_verified=False,
         settings={k:config.get(k) for k in ('dialogue_model','llm_gpu_layers','conversation_language',
-            'higgs_quantization','higgs_fast_decode','higgs_graph_decode','request_full_speed','higgs_sentence_streaming','higgs_release_unused_vram',
+            'higgs_quantization','higgs_fast_decode','higgs_graph_decode','request_full_speed','higgs_sentence_streaming','higgs_continuous_streaming','higgs_release_unused_vram',
             'speech_cache_enabled','recorded_speech_enabled','lip_sync_provider',
             'stt_device','stt_model','stt_beam_size','llm_ordinary_word_limit')},
         limitations=['First prepared speech is measured, not audible playback.',

@@ -1,4 +1,4 @@
-param([ValidateSet('quality','fast-clone','int8-clone','vr-friendly','throughput','mtp-on','mtp-off','latency-bf16','audio-envelope','rhubarb','sentence-start','approved-phrasing','q8-gpu-bf16')][string]$Profile)
+param([ValidateSet('quality','fast-clone','int8-clone','vr-friendly','throughput','mtp-on','mtp-off','latency-bf16','audio-envelope','rhubarb','sentence-start','approved-phrasing','q8-gpu-bf16','early-start')][string]$Profile)
 $ErrorActionPreference='Stop'
 $taskRoot=Split-Path $PSScriptRoot -Parent
 Set-Location -LiteralPath $taskRoot
@@ -16,11 +16,12 @@ if (!$Profile) {
     Write-Host '8. Optional low latency: QAT Q4 + BF16 voices, sentence delivery, greedy STT (install QAT Q4 via PC Settings 6 first)'
     Write-Host '9. Audio envelope mouth movement (skip Rhubarb alignment; less precise lips)'
     Write-Host '10. Restore Rhubarb mouth alignment'
-    Write-Host '11. Optional sentence streaming (same voice/precision; listen for changed phrasing)'
-    Write-Host '12. Restore the voice pack''s approved phrasing mode'
+    Write-Host '11. Make every sentence separately (pitch jumps between sentences; not recommended)'
+    Write-Host '12. Approved phrasing, but wait for the whole reply'
     Write-Host '13. Experimental Q8 fully on GPU + BF16, smaller buffers/single context (24 GB may be tight)'
-    $taskChoice=Read-Host 'Choose 1 to 13, or Enter to cancel'
-    $Profile=switch($taskChoice){'1'{'quality'} '2'{'fast-clone'} '3'{'int8-clone'} '4'{'vr-friendly'} '5'{'throughput'} '6'{'mtp-on'} '7'{'mtp-off'} '8'{'latency-bf16'} '9'{'audio-envelope'} '10'{'rhubarb'} '11'{'sentence-start'} '12'{'approved-phrasing'} '13'{'q8-gpu-bf16'} default{$null}}
+    Write-Host '14. Approved phrasing, and start at the first natural pause (RTX 4090 fast uses this)'
+    $taskChoice=Read-Host 'Choose 1 to 14, or Enter to cancel'
+    $Profile=switch($taskChoice){'1'{'quality'} '2'{'fast-clone'} '3'{'int8-clone'} '4'{'vr-friendly'} '5'{'throughput'} '6'{'mtp-on'} '7'{'mtp-off'} '8'{'latency-bf16'} '9'{'audio-envelope'} '10'{'rhubarb'} '11'{'sentence-start'} '12'{'approved-phrasing'} '13'{'q8-gpu-bf16'} '14'{'early-start'} default{$null}}
     if (!$Profile) { return }
 }
 & (Join-Path $PSScriptRoot 'stop-services.ps1')

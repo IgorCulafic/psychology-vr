@@ -10,6 +10,8 @@ import time
 
 
 class HiggsDecoder:
+    """progress(rows) is called after each frame; returning False stops the clip."""
+
     def __init__(self, model):
         self.model = model
         self.port = importlib.import_module(type(model).__module__)
@@ -18,8 +20,15 @@ class HiggsDecoder:
             raise ValueError('The optimized decoder requires the pinned Higgs Transformers port')
         self.last_metrics = {}
 
+    def decode_rows(self, rows):
+        """Audio for a run of consecutive frames, as float32 samples."""
+        import torch
+        if len(rows) < self.model.num_codebooks:
+            return torch.zeros(0, dtype=torch.float32).numpy()
+        return self.model._decode_codes(self.port.reverse_delay_pattern(torch.stack(rows))).numpy()
+
     def generate(self, text, tokenizer, *, reference_codes=None, reference_text=None,
-                 max_new_tokens=900, temperature=1., top_p=None, top_k=None):
+                 max_new_tokens=900, temperature=1., top_p=None, top_k=None, progress=None):
         import torch
         model = self.model
         port = self.port
@@ -50,6 +59,8 @@ class HiggsDecoder:
                 if state.generation_done:
                     break
                 rows.append(codes)
+                if progress is not None and progress(rows) is False:
+                    break
                 step = model.audio_embedding(codes.unsqueeze(0)).unsqueeze(1)
                 out = model.model(inputs_embeds=step.to(embeds.dtype), past_key_values=past,
                                   use_cache=True, cache_position=positions[index:index+1])

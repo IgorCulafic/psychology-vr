@@ -82,7 +82,7 @@ class SpeechReuse:
             # pinned weights avoids rereading gigabytes on every service launch.
             names = ['services/higgs_service.py', 'services/performance_contract.py',
                 'services/speech_audio.py', 'services/speech_language.py', 'services/higgs_decode.py',
-                'services/higgs_graph.py']
+                'services/higgs_graph.py', 'services/speech_stream.py']
             model = (self.root / self.config.get('higgs_model', '.cache/higgs-transformers')).resolve()
             codec = self.root / '.cache/higgs-audio-v2-tokenizer'
             paths = [self.root / n for n in names]
@@ -108,7 +108,7 @@ class SpeechReuse:
         reference = None if recipe else hashlib.sha256(shared.read_bytes()).hexdigest()
         transcript = None if recipe else shared.with_suffix('.json').read_text(encoding='utf-8')
         return digest(['generated-v1', self.engine(), recipe, reference, transcript,
-            {k: self.config.get(k) for k in ('higgs_quantization', 'higgs_allow_quantized_cast', 'higgs_temperature', 'higgs_pronunciation', 'higgs_fast_decode', 'higgs_graph_decode', 'higgs_sentence_streaming')},
+            {k: self.config.get(k) for k in ('higgs_quantization', 'higgs_allow_quantized_cast', 'higgs_temperature', 'higgs_pronunciation', 'higgs_fast_decode', 'higgs_graph_decode', 'higgs_sentence_streaming', 'higgs_continuous_streaming')},
             scenario, text_key(segment['text']), segment['emotion'], segment.get('voice_style'), segment.get('intensity')])
 
     def get(self, key):

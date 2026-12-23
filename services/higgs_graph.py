@@ -88,7 +88,7 @@ class HiggsGraphDecoder(HiggsDecoder):
             self.step = GraphStep(model, capacity)
 
     def generate(self, text, tokenizer, *, reference_codes=None, reference_text=None,
-                 max_new_tokens=900, temperature=1., top_p=None, top_k=None):
+                 max_new_tokens=900, temperature=1., top_p=None, top_k=None, progress=None):
         import torch
         model, port = self.model, self.port
         start = time.perf_counter()
@@ -101,7 +101,7 @@ class HiggsGraphDecoder(HiggsDecoder):
             if len(prompt) + max_new_tokens > self.capacity:
                 audio = super().generate(text, tokenizer, reference_codes=reference_codes,
                     reference_text=reference_text, max_new_tokens=max_new_tokens,
-                    temperature=temperature, top_p=top_p, top_k=top_k)
+                    temperature=temperature, top_p=top_p, top_k=top_k, progress=progress)
                 self.last_metrics['graph'] = False
                 return audio
             logits = self.step.prefill(model._prefill_embeds(prompt, delayed).to(self.step.dtype))
@@ -115,6 +115,8 @@ class HiggsGraphDecoder(HiggsDecoder):
                 if state.generation_done:
                     break
                 rows.append(codes)
+                if progress is not None and progress(rows) is False:
+                    break
                 logits = self.step.advance(codes)
             torch.cuda.synchronize(model.device)
             decode_end = time.perf_counter()

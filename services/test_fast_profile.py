@@ -27,11 +27,18 @@ class FastProfileTests(unittest.TestCase):
         changed = {key: fast.get(key) for key in {*safe, *fast} if safe.get(key) != fast.get(key)}
         self.assertEqual(changed, dict(dialogue_model='gemma', llm_gpu_layers=99,
             llm_model_path='.cache/models/gemma4-12b-qat/gemma-4-12b-it-qat-q4_0.gguf',
-            higgs_sentence_streaming=True, higgs_graph_decode=True, request_full_speed=True,
+            higgs_continuous_streaming=True, higgs_graph_decode=True, request_full_speed=True,
             higgs_release_unused_vram=True, lip_sync_timeout_seconds=5,
             hardware_profile='rtx4090-fast'))
         catalog = json.loads((ROOT/'services/dialogue-models.json').read_text(encoding='utf-8'))['models']
         self.assertEqual(next(m for m in catalog if m['id'] == 'gemma')['model_path'], fast['llm_model_path'])
+
+    def test_speech_modes_are_exclusive_in_every_optimization_choice(self):
+        spec = importlib.util.spec_from_file_location('optimization_settings', ROOT/'tools/optimization-settings.py')
+        settings = importlib.util.module_from_spec(spec); spec.loader.exec_module(settings)
+        for name, profile in settings.PROFILES.items():
+            self.assertFalse(profile.get('higgs_sentence_streaming') and profile.get('higgs_continuous_streaming'), name)
+            self.assertEqual('higgs_sentence_streaming' in profile, 'higgs_continuous_streaming' in profile, name)
 
     def test_recorded_step_is_refused_for_quantized_speech(self):
         with self.assertRaisesRegex(ValueError, 'BF16'):
